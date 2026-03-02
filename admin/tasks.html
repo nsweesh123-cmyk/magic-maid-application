@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tasks & Checklists — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html" class="active"><i>✅</i><span>Tasks</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">Administrator</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current" data-i18n="tasks">Tasks &
+                            Checklists</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <h1 data-i18n="tasks">Tasks & Checklists</h1>
+                </div>
+
+                <!-- Tabs -->
+                <div class="tabs" id="mainTabs">
+                    <button class="tab active" data-tab="general">📋 <span data-i18n="generalChecklist">General
+                            Checklist</span></button>
+                    <button class="tab" data-tab="client">👤 <span data-i18n="clientSpecific">Client-Specific
+                            Tasks</span></button>
+                </div>
+
+                <!-- Tab 1: General Checklist -->
+                <div id="generalPanel">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>General Checklist</h2>
+                                <p style="font-size:13px;color:var(--text-muted);margin-top:4px">These tasks apply to
+                                    ALL clients on every visit</p>
+                            </div>
+                            <button class="btn btn-primary btn-sm" id="addTaskBtn" data-i18n="addTask">+ Add
+                                Task</button>
+                        </div>
+                        <div id="accordionContainer">
+                            <div style="padding:40px;text-align:center;color:var(--text-muted)">Loading...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Client-Specific -->
+                <div id="clientPanel" class="hidden">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+                        <div class="form-group">
+                            <label data-i18n="selectClient">Select Client</label>
+                            <select id="csClient">
+                                <option value="">— Select —</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label data-i18n="selectProperty">Select Property</label>
+                            <select id="csProperty">
+                                <option value="">— Select —</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card" id="csTasksCard" style="display:none">
+                        <div class="card-header">
+                            <h2 data-i18n="customTasks">Custom Tasks</h2>
+                        </div>
+                        <div id="csTasksList" style="padding:12px 0"></div>
+                        <div style="display:flex;gap:8px;padding:0 0 16px 0">
+                            <input type="text" id="csNewTask" placeholder="New task name..."
+                                style="flex:1;padding:10px 14px;border:1.5px solid var(--border-color);border-radius:var(--radius)">
+                            <button class="btn btn-primary btn-sm" id="csAddBtn">+ Add</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Task Modal -->
+    <div class="modal-overlay hidden" id="taskModal">
+        <div class="modal" style="max-width:420px">
+            <div class="modal-header">
+                <h2>Add Task</h2><button class="close-btn" id="closeTaskModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <form id="taskForm">
+                    <div class="form-group"><label>Task Name *</label><input type="text" id="taskName" required>
+                        <div class="error-msg"></div>
+                    </div>
+                    <div class="form-group"><label>Category</label>
+                        <select id="taskCategory">
+                            <option value="kitchen">Kitchen</option>
+                            <option value="bathroom">Bathroom</option>
+                            <option value="bedroom">Bedroom</option>
+                            <option value="living">Living Room</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancelTaskModal">Cancel</button>
+                <button class="btn btn-primary" id="saveTaskBtn">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import {
+            initSidebar, applyTranslations, showToast, openModal, closeModal,
+            getInitials, validateForm, clearForm, confirmAction
+        } from '../js/app.js';
+        import { collection, query, where, onSnapshot, getDocs, addDoc, updateDoc, deleteDoc, doc, getDoc, orderBy, Timestamp, arrayUnion, arrayRemove }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser;
+        const categories = { kitchen: '🍳 Kitchen', bathroom: '🚿 Bathroom', bedroom: '🛏️ Bedroom', living: '🛋️ Living Room', other: '📦 Other' };
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadGeneralTasks();
+            loadClientDropdown();
+        }
+
+        // Tabs
+        document.querySelectorAll('#mainTabs .tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('#mainTabs .tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('generalPanel').classList.toggle('hidden', tab.dataset.tab !== 'general');
+                document.getElementById('clientPanel').classList.toggle('hidden', tab.dataset.tab !== 'client');
+            });
+        });
+
+        // ---------- General Checklist ----------
+        function loadGeneralTasks() {
+            const q = query(collection(db, 'taskTemplates'), orderBy('order'));
+            onSnapshot(q, (snap) => {
+                const tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const grouped = {};
+                for (const cat of Object.keys(categories)) grouped[cat] = [];
+                tasks.forEach(t => {
+                    const c = t.category || 'other';
+                    if (!grouped[c]) grouped[c] = [];
+                    grouped[c].push(t);
+                });
+                const container = document.getElementById('accordionContainer');
+                if (!tasks.length) {
+                    container.innerHTML = `<div class="empty-state"><i>✅</i><h3>No tasks yet</h3><p>Add your first cleaning task</p></div>`;
+                    return;
+                }
+                container.innerHTML = Object.entries(grouped).filter(([, items]) => items.length).map(([cat, items]) => `
+                <div class="accordion-item open">
+                    <div class="accordion-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span>${categories[cat] || cat} (${items.length})</span><i>▼</i>
+                    </div>
+                    <div class="accordion-body">
+                        ${items.map(t => `
+                            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border-light)">
+                                <div style="display:flex;align-items:center;gap:10px">
+                                    <span style="color:var(--color-success);font-weight:700">✓</span>
+                                    <span style="color:var(--color-primary);font-weight:500">${t.name}</span>
+                                </div>
+                                <button class="btn btn-ghost btn-sm del-task" data-id="${t.id}">🗑️</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+                container.querySelectorAll('.del-task').forEach(b => b.onclick = () => {
+                    confirmAction('Delete this task?', async () => {
+                        await deleteDoc(doc(db, 'taskTemplates', b.dataset.id));
+                        showToast('Task deleted', 'success');
+                    });
+                });
+            });
+        }
+
+        // Add Task Modal
+        const taskModal = document.getElementById('taskModal');
+        document.getElementById('addTaskBtn').onclick = () => { clearForm(document.getElementById('taskForm')); openModal(taskModal); };
+        document.getElementById('closeTaskModal').onclick = () => closeModal(taskModal);
+        document.getElementById('cancelTaskModal').onclick = () => closeModal(taskModal);
+        document.getElementById('saveTaskBtn').onclick = async () => {
+            if (!validateForm(document.getElementById('taskForm'))) return;
+            try {
+                const snap = await getDocs(collection(db, 'taskTemplates'));
+                await addDoc(collection(db, 'taskTemplates'), {
+                    name: document.getElementById('taskName').value.trim(),
+                    category: document.getElementById('taskCategory').value,
+                    order: snap.size + 1,
+                    active: true
+                });
+                showToast('Task added!', 'success');
+                closeModal(taskModal);
+            } catch (err) { showToast('Error adding task', 'error'); console.error(err); }
+        };
+
+        // ---------- Client-Specific Tasks ----------
+        async function loadClientDropdown() {
+            const snap = await getDocs(query(collection(db, 'clients'), where('active', '==', true)));
+            const sel = document.getElementById('csClient');
+            snap.forEach(d => { const o = document.createElement('option'); o.value = d.id; o.textContent = d.data().name; sel.appendChild(o); });
+        }
+
+        document.getElementById('csClient').addEventListener('change', async () => {
+            const cid = document.getElementById('csClient').value;
+            const pSel = document.getElementById('csProperty');
+            pSel.innerHTML = '<option value="">— Select —</option>';
+            document.getElementById('csTasksCard').style.display = 'none';
+            if (!cid) return;
+            const snap = await getDocs(query(collection(db, 'properties'), where('clientId', '==', cid)));
+            snap.forEach(d => { const o = document.createElement('option'); o.value = d.id; o.textContent = d.data().address; pSel.appendChild(o); });
+        });
+
+        document.getElementById('csProperty').addEventListener('change', () => {
+            const pid = document.getElementById('csProperty').value;
+            if (!pid) { document.getElementById('csTasksCard').style.display = 'none'; return; }
+            document.getElementById('csTasksCard').style.display = 'block';
+            onSnapshot(doc(db, 'properties', pid), (snap) => {
+                if (!snap.exists()) return;
+                const tasks = snap.data().customTasks || [];
+                const list = document.getElementById('csTasksList');
+                if (!tasks.length) { list.innerHTML = '<p style="color:var(--text-muted);font-size:14px">No custom tasks yet</p>'; return; }
+                list.innerHTML = tasks.map((t, i) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-color)">
+                    <span>${t}</span>
+                    <button class="btn btn-ghost btn-sm cs-del" data-task="${t}">✕</button>
+                </div>
+            `).join('');
+                list.querySelectorAll('.cs-del').forEach(b => b.onclick = async () => {
+                    await updateDoc(doc(db, 'properties', pid), { customTasks: arrayRemove(b.dataset.task) });
+                    showToast('Task removed', 'success');
+                });
+            });
+        });
+
+        document.getElementById('csAddBtn').onclick = async () => {
+            const pid = document.getElementById('csProperty').value;
+            const inp = document.getElementById('csNewTask');
+            if (!pid || !inp.value.trim()) return;
+            await updateDoc(doc(db, 'properties', pid), { customTasks: arrayUnion(inp.value.trim()) });
+            inp.value = '';
+            showToast('Task added!', 'success');
+        };
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checklist Extra — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html" class="active"><i>✅</i><span>Tasks & Checklists</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">ADMINISTRATOR</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Checklist Extra</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <h1>✅ Checklist Extra</h1>
+                    <p style="color:var(--text-muted);font-size:14px">Las tareas extra se agregan automáticamente al
+                        checklist de todos los servicios nuevos</p>
+                </div>
+
+                <!-- Add Form -->
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h2>Agregar Tarea Extra</h2>
+                    </div>
+                    <form id="extraTaskForm">
+                        <div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:end">
+                            <div class="form-group" style="margin:0">
+                                <label>Categoría</label>
+                                <select id="taskCategory">
+                                    <option value="COCINA">🍳 COCINA</option>
+                                    <option value="BAÑOS">🚿 BAÑOS</option>
+                                    <option value="HABITACIONES">🛏️ HABITACIONES</option>
+                                    <option value="SALA / COMEDOR">🛋️ SALA / COMEDOR</option>
+                                    <option value="ÁREAS COMUNES">🏠 ÁREAS COMUNES</option>
+                                    <option value="DEEP CLEAN">🧽 DEEP CLEAN</option>
+                                    <option value="EXTERIOR">🌿 EXTERIOR</option>
+                                    <option value="OTRO">📦 OTRO</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin:0">
+                                <label>Tarea *</label>
+                                <input type="text" id="taskText" required placeholder="Descripción de la tarea">
+                                <div class="error-msg"></div>
+                            </div>
+                            <button type="button" class="btn btn-primary" id="addTaskBtn" style="height:44px">➕ Agregar
+                                tarea</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Extra Tasks List -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Tareas Extra Registradas</h2>
+                    </div>
+                    <div id="extraTasksList">
+                        <div style="padding:40px;text-align:center;color:var(--text-muted)">Cargando...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, showToast, getInitials, validateForm, confirmAction } from '../js/app.js';
+        import { collection, onSnapshot, addDoc, deleteDoc, doc, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser;
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadExtraTasks();
+        }
+
+        function loadExtraTasks() {
+            onSnapshot(collection(db, 'extraTasks'), (snap) => {
+                const tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const list = document.getElementById('extraTasksList');
+
+                if (!tasks.length) {
+                    list.innerHTML = `<div class="empty-state"><i>✅</i><h3>Sin tareas extra</h3><p>Agrega tareas adicionales al checklist predeterminado</p></div>`;
+                    return;
+                }
+
+                // Group by category
+                const grouped = {};
+                tasks.forEach(t => {
+                    const cat = t.category || 'OTRO';
+                    if (!grouped[cat]) grouped[cat] = [];
+                    grouped[cat].push(t);
+                });
+
+                list.innerHTML = Object.entries(grouped).map(([cat, items]) => `
+                    <div class="accordion-item open">
+                        <div class="accordion-header" onclick="this.parentElement.classList.toggle('open')">
+                            <span>${cat} (${items.length})</span><i>▼</i>
+                        </div>
+                        <div class="accordion-body">
+                            ${items.map(t => `
+                                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-color)">
+                                    <span>${t.text}</span>
+                                    <button class="btn btn-ghost btn-sm del-task" data-id="${t.id}">🗑️</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+
+                list.querySelectorAll('.del-task').forEach(b => {
+                    b.onclick = () => {
+                        confirmAction('¿Eliminar esta tarea extra?', async () => {
+                            await deleteDoc(doc(db, 'extraTasks', b.dataset.id));
+                            showToast('Tarea eliminada', 'success');
+                        });
+                    };
+                });
+            });
+        }
+
+        // Add task
+        document.getElementById('addTaskBtn').addEventListener('click', async () => {
+            const form = document.getElementById('extraTaskForm');
+            if (!validateForm(form)) return;
+
+            const btn = document.getElementById('addTaskBtn');
+            btn.disabled = true;
+
+            try {
+                await addDoc(collection(db, 'extraTasks'), {
+                    category: document.getElementById('taskCategory').value,
+                    text: document.getElementById('taskText').value.trim(),
+                    createdAt: Timestamp.now()
+                });
+                showToast('¡Tarea extra agregada!', 'success');
+                document.getElementById('taskText').value = '';
+            } catch (err) {
+                showToast('Error al agregar tarea', 'error');
+                console.error(err);
+            }
+            btn.disabled = false;
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

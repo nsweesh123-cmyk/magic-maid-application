@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employees — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html" class="active"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">Administrator</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current"
+                            data-i18n="employees">Employees</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="search-box"><i>🔍</i><input type="text" placeholder="Search..."></div>
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <div style="display:flex;align-items:center;gap:12px">
+                        <h1 data-i18n="employees">Employees</h1>
+                        <span class="count-badge" id="empCountBadge">0 active</span>
+                    </div>
+                    <button class="btn btn-primary" id="addEmpBtn" data-i18n="addEmployee">+ Add Employee</button>
+                </div>
+
+                <div class="employee-grid" id="empGrid">
+                    <div style="padding:60px;text-align:center;color:var(--text-muted);grid-column:1/-1">Loading...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Employee Modal -->
+    <div class="modal-overlay hidden" id="empModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="empModalTitle">Add Employee</h2>
+                <button class="close-btn" id="closeEmpModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <form id="empForm">
+                    <input type="hidden" id="empId">
+                    <div class="form-group"><label>Name *</label><input type="text" id="empName" required
+                            placeholder="Full name">
+                        <div class="error-msg"></div>
+                    </div>
+                    <div class="form-group"><label>Email *</label><input type="email" id="empEmail" required
+                            placeholder="email@company.com">
+                        <div class="error-msg"></div>
+                    </div>
+                    <div class="form-group" id="empPassGroup"><label>Password * (min 6 chars)</label><input
+                            type="password" id="empPass" required minlength="6" placeholder="••••••">
+                        <div class="error-msg"></div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancelEmpModal">Cancel</button>
+                <button class="btn btn-primary" id="saveEmpBtn">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db, auth as adminAuth } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import {
+            initSidebar, applyTranslations, showToast, openModal, closeModal,
+            getInitials, validateForm, clearForm, confirmAction, getTodayStr
+        } from '../js/app.js';
+        import { collection, query, where, onSnapshot, getDocs, addDoc, updateDoc, deleteDoc, doc, setDoc, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+        import { createUserWithEmailAndPassword, getAuth }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+
+        let currentUser, allEmployees = [];
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadEmployees();
+        }
+
+        function loadEmployees() {
+            const q = query(collection(db, 'users'), where('role', '==', 'employee'));
+            onSnapshot(q, async (snap) => {
+                allEmployees = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const activeCount = allEmployees.filter(e => e.active !== false).length;
+                document.getElementById('empCountBadge').textContent = activeCount + ' active';
+                const today = getTodayStr();
+                const now = new Date();
+                const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+                // Get stats per employee
+                for (const emp of allEmployees) {
+                    try {
+                        const todaySnap = await getDocs(query(collection(db, 'assignments'), where('employeeId', '==', emp.id), where('date', '==', today)));
+                        emp._todayJobs = todaySnap.size;
+                        const monthSnap = await getDocs(query(collection(db, 'assignments'), where('employeeId', '==', emp.id), where('status', '==', 'completed'), where('date', '>=', monthStart)));
+                        emp._monthCompleted = monthSnap.size;
+                    } catch (e) { emp._todayJobs = 0; emp._monthCompleted = 0; }
+                }
+                renderGrid();
+            });
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('empGrid');
+            if (!allEmployees.length) {
+                grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><i>🧑‍💼</i><h3>No employees</h3><p>Add your first team member!</p></div>`;
+                return;
+            }
+            grid.innerHTML = allEmployees.map(e => {
+                const statusBadge = e.active !== false ? '<span class="badge badge-success">● Active</span>' : '<span class="badge badge-muted">Inactive</span>';
+                return `<div class="employee-card">
+                <div class="emp-avatar">${getInitials(e.name)}</div>
+                <div class="emp-name">${e.name}</div>
+                <div class="emp-email">${e.email}</div>
+                <div class="emp-stats">
+                    <div><span class="emp-stat-label">Today:</span> <strong>${e._todayJobs || 0}</strong> jobs</div>
+                    <div><span class="emp-stat-label">Month:</span> <strong>${e._monthCompleted || 0}</strong> completed</div>
+                </div>
+                ${statusBadge}
+                <div class="emp-actions" style="margin-top:14px">
+                    <button class="btn btn-ghost btn-sm edit-emp" data-id="${e.id}" style="color:var(--color-primary);font-weight:500">Edit</button>
+                    <span style="color:var(--border-color)">|</span>
+                    <button class="btn btn-ghost btn-sm" style="color:var(--color-primary);font-weight:500">View History</button>
+                </div>
+            </div>`;
+            }).join('');
+            grid.querySelectorAll('.edit-emp').forEach(b => b.onclick = () => editEmployee(b.dataset.id));
+            grid.querySelectorAll('.toggle-emp').forEach(b => b.onclick = () => toggleEmployee(b.dataset.id));
+        }
+
+        const modal = document.getElementById('empModal');
+        document.getElementById('addEmpBtn').onclick = () => {
+            clearForm(document.getElementById('empForm'));
+            document.getElementById('empId').value = '';
+            document.getElementById('empPassGroup').style.display = 'block';
+            document.getElementById('empPass').required = true;
+            document.getElementById('empModalTitle').textContent = 'Add Employee';
+            openModal(modal);
+        };
+        document.getElementById('closeEmpModal').onclick = () => closeModal(modal);
+        document.getElementById('cancelEmpModal').onclick = () => closeModal(modal);
+
+        function editEmployee(id) {
+            const e = allEmployees.find(x => x.id === id);
+            if (!e) return;
+            document.getElementById('empId').value = id;
+            document.getElementById('empName').value = e.name || '';
+            document.getElementById('empEmail').value = e.email || '';
+            document.getElementById('empPassGroup').style.display = 'none';
+            document.getElementById('empPass').required = false;
+            document.getElementById('empModalTitle').textContent = 'Edit Employee';
+            openModal(modal);
+        }
+
+        async function toggleEmployee(id) {
+            const e = allEmployees.find(x => x.id === id);
+            if (!e) return;
+            const newState = e.active === false ? true : false;
+            const action = newState ? 'activate' : 'deactivate';
+            confirmAction(`Are you sure you want to ${action} ${e.name}?`, async () => {
+                await updateDoc(doc(db, 'users', id), { active: newState });
+                showToast(`Employee ${action}d!`, 'success');
+            });
+        }
+
+        document.getElementById('saveEmpBtn').addEventListener('click', async () => {
+            const form = document.getElementById('empForm');
+            if (!validateForm(form)) return;
+            const btn = document.getElementById('saveEmpBtn');
+            btn.disabled = true;
+            const id = document.getElementById('empId').value;
+            const name = document.getElementById('empName').value.trim();
+            const email = document.getElementById('empEmail').value.trim();
+
+            try {
+                if (id) {
+                    await updateDoc(doc(db, 'users', id), { name, email });
+                    showToast('Employee updated!', 'success');
+                } else {
+                    const password = document.getElementById('empPass').value;
+                    // Create a secondary Firebase app to avoid signing out the admin
+                    const secondaryApp = initializeApp(adminAuth.app.options, 'secondary_' + Date.now());
+                    const secondaryAuth = getAuth(secondaryApp);
+                    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+                    await setDoc(doc(db, 'users', cred.user.uid), {
+                        name, email, role: 'employee', active: true,
+                        language: 'en', createdAt: Timestamp.now()
+                    });
+                    await secondaryAuth.signOut();
+                    showToast('Employee added!', 'success');
+                }
+                closeModal(modal);
+            } catch (err) {
+                let msg = 'Error saving employee';
+                if (err.code === 'auth/email-already-in-use') msg = 'Email already in use';
+                if (err.code === 'auth/weak-password') msg = 'Password too weak (min 6 chars)';
+                showToast(msg, 'error');
+                console.error(err);
+            }
+            btn.disabled = false;
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

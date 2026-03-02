@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks & Checklists</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">ADMINISTRATOR</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Servicios</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <div>
+                        <h1>📅 Servicios</h1>
+                        <p>Todos los servicios registrados</p>
+                    </div>
+                    <a href="nuevo-servicio.html" class="btn btn-primary">+ Nuevo Servicio</a>
+                </div>
+
+                <!-- Filters -->
+                <div class="filters-bar">
+                    <div class="tabs" id="statusTabs">
+                        <button class="tab active" data-status="all">Todos</button>
+                        <button class="tab" data-status="completed">✅ Completados</button>
+                        <button class="tab" data-status="pending">⏳ Pendientes</button>
+                        <button class="tab" data-status="overdue">🚨 Atrasados</button>
+                    </div>
+                    <div style="display:flex;gap:12px;margin-top:12px">
+                        <input type="text" id="searchInput"
+                            placeholder="🔍 Buscar por cliente, ID, responsable, notas..." style="flex:1">
+                    </div>
+                </div>
+
+                <!-- Services List -->
+                <div id="servicesList" style="margin-top:16px">
+                    <div style="padding:40px;text-align:center;color:var(--text-muted)">Cargando...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div class="modal-overlay hidden" id="detailModal">
+        <div class="modal" style="max-width:700px">
+            <div class="modal-header">
+                <h2 id="detailTitle">Detalle del servicio</h2>
+                <button class="close-btn" id="closeDetailModal">✕</button>
+            </div>
+            <div class="modal-body" id="detailBody"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancelDetailModal">Cerrar</button>
+                <button class="btn btn-danger" id="deleteServiceBtn">🗑️ Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, showToast, getInitials, confirmAction, openModal, closeModal, formatDate, getTodayStr, debounce } from '../js/app.js';
+        import { collection, onSnapshot, deleteDoc, doc }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser, allServices = [], currentFilter = 'all', searchTerm = '';
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadServices();
+        }
+
+        function computeStatus(svc) {
+            if (svc.status === 'completed') return 'completed';
+            const today = getTodayStr();
+            if (svc.date < today) return 'overdue';
+            return 'pending';
+        }
+
+        function loadServices() {
+            onSnapshot(collection(db, 'servicios'), (snap) => {
+                allServices = snap.docs.map(d => {
+                    const data = d.data();
+                    return { id: d.id, ...data, _status: computeStatus(data) };
+                });
+                renderServices();
+            });
+        }
+
+        function renderServices() {
+            const list = document.getElementById('servicesList');
+            let filtered = [...allServices];
+
+            // Filter by status
+            if (currentFilter !== 'all') {
+                filtered = filtered.filter(s => s._status === currentFilter);
+            }
+
+            // Search
+            if (searchTerm) {
+                const q = searchTerm.toLowerCase();
+                filtered = filtered.filter(s =>
+                    (s.clientName || '').toLowerCase().includes(q) ||
+                    (s.serviceId || '').toLowerCase().includes(q) ||
+                    (s.employeeName || '').toLowerCase().includes(q) ||
+                    (s.notes || '').toLowerCase().includes(q) ||
+                    (s.address || '').toLowerCase().includes(q)
+                );
+            }
+
+            // Sort by date descending
+            filtered.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            if (!filtered.length) {
+                list.innerHTML = `<div class="empty-state"><i>📅</i><h3>Sin servicios</h3><p>${searchTerm ? 'No se encontraron resultados con esa búsqueda' : 'No hay servicios en esta categoría'}</p></div>`;
+                return;
+            }
+
+            list.innerHTML = `<div style="display:grid;gap:12px">${filtered.map(svc => {
+                const statusLabel = svc._status === 'completed' ? 'Completado' : svc._status === 'overdue' ? 'Atrasado' : 'Pendiente';
+                const badgeClass = svc._status === 'completed' ? 'badge-success' : svc._status === 'overdue' ? 'badge-danger' : 'badge-warning';
+                const specialHtml = (svc.specialTasks && svc.specialTasks.length)
+                    ? `<div class="svc-special" style="margin-top:6px"><strong>Tareas especiales:</strong> ${svc.specialTasks.join(', ')}</div>` : '';
+                const checklistDone = svc.checklist ? Object.values(svc.checklist).filter(v => v === 'done' || v === 'na').length : 0;
+                const checklistInfo = svc.checklistSavedAt ? `<span class="badge badge-muted" style="margin-left:8px">Checklist: ${checklistDone} ✓</span>` : '';
+
+                return `<div class="service-card status-${svc._status}" data-id="${svc.id}" style="cursor:pointer">
+                    <div style="display:flex;justify-content:space-between;align-items:start">
+                        <div>
+                            <div class="svc-client">${svc.clientName || 'Cliente'}</div>
+                            <div class="svc-id">ID: ${svc.serviceId || svc.id}</div>
+                        </div>
+                        <span class="badge ${badgeClass}">${statusLabel}</span>
+                    </div>
+                    <div class="svc-date">📅 ${svc.date || '—'} ${svc.startTime ? '• ' + svc.startTime : ''} ${svc.endTime ? '— ' + svc.endTime : ''}</div>
+                    <div class="svc-address">📍 ${svc.address || 'Sin dirección'}</div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
+                        <span style="font-size:13px;color:var(--text-muted)">👤 ${svc.employeeName || 'Sin asignar'}</span>
+                        ${checklistInfo}
+                    </div>
+                    ${svc.notes ? `<div style="font-size:12px;color:var(--text-muted);margin-top:6px">📝 ${svc.notes}</div>` : ''}
+                    ${specialHtml}
+                </div>`;
+            }).join('')}</div>`;
+
+            // Click to show detail
+            list.querySelectorAll('.service-card').forEach(card => {
+                card.addEventListener('click', () => showDetail(card.dataset.id));
+            });
+        }
+
+        function showDetail(id) {
+            const svc = allServices.find(s => s.id === id);
+            if (!svc) return;
+
+            document.getElementById('detailTitle').textContent = `Servicio ${svc.serviceId || svc.id}`;
+            const body = document.getElementById('detailBody');
+            const statusLabel = svc._status === 'completed' ? 'Completado' : svc._status === 'overdue' ? 'Atrasado' : 'Pendiente';
+            const badgeClass = svc._status === 'completed' ? 'badge-success' : svc._status === 'overdue' ? 'badge-danger' : 'badge-warning';
+
+            const checklistEntries = svc.checklist ? Object.entries(svc.checklist) : [];
+            const checklistDone = checklistEntries.filter(([, v]) => v === 'done').length;
+            const checklistNA = checklistEntries.filter(([, v]) => v === 'na').length;
+
+            body.innerHTML = `
+                <div class="detail-grid">
+                    <div class="detail-item"><label>Cliente</label><p>${svc.clientName || '—'}</p></div>
+                    <div class="detail-item"><label>Responsable</label><p>${svc.employeeName || '—'}</p></div>
+                    <div class="detail-item"><label>Fecha</label><p>${svc.date || '—'}</p></div>
+                    <div class="detail-item"><label>Horario</label><p>${svc.startTime || '—'} — ${svc.endTime || '—'}</p></div>
+                    <div class="detail-item" style="grid-column:1/-1"><label>Dirección</label><p>${svc.address || '—'}</p></div>
+                    <div class="detail-item"><label>Estado</label><p><span class="badge ${badgeClass}">${statusLabel}</span></p></div>
+                    <div class="detail-item"><label>Checklist</label><p>✅ ${checklistDone} hechas &nbsp; ⛔ ${checklistNA} N/A &nbsp; 📋 ${checklistEntries.length} total</p></div>
+                    ${svc.notes ? `<div class="detail-item" style="grid-column:1/-1"><label>Notas</label><p>${svc.notes}</p></div>` : ''}
+                    ${svc.specialTasks && svc.specialTasks.length ? `<div class="detail-item" style="grid-column:1/-1"><label>Tareas Especiales</label><p>${svc.specialTasks.join(', ')}</p></div>` : ''}
+                </div>
+            `;
+
+            // Delete button
+            document.getElementById('deleteServiceBtn').onclick = () => {
+                confirmAction('¿Estás seguro de eliminar este servicio? Esta acción no se puede deshacer.', async () => {
+                    try {
+                        await deleteDoc(doc(db, 'servicios', id));
+                        showToast('Servicio eliminado', 'success');
+                        closeModal(document.getElementById('detailModal'));
+                    } catch (err) {
+                        showToast('Error al eliminar', 'error');
+                        console.error(err);
+                    }
+                });
+            };
+
+            openModal(document.getElementById('detailModal'));
+        }
+
+        // Tab filters
+        document.querySelectorAll('#statusTabs .tab').forEach(t => {
+            t.onclick = () => {
+                document.querySelectorAll('#statusTabs .tab').forEach(x => x.classList.remove('active'));
+                t.classList.add('active');
+                currentFilter = t.dataset.status;
+                renderServices();
+            };
+        });
+
+        // Search
+        document.getElementById('searchInput').addEventListener('input', debounce((e) => {
+            searchTerm = e.target.value.trim();
+            renderServices();
+        }, 300));
+
+        document.getElementById('closeDetailModal').onclick = () => closeModal(document.getElementById('detailModal'));
+        document.getElementById('cancelDetailModal').onclick = () => closeModal(document.getElementById('detailModal'));
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

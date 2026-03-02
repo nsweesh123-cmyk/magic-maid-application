@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Detail — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="emp-layout">
+        <header class="emp-header">
+            <img src="../assets/logo.png" alt="Magic Maid Cleaning" class="logo">
+            <div class="emp-header-right">
+                <button class="lang-toggle" id="langToggle">EN</button>
+                <div class="avatar-sm" id="empAvatar">?</div>
+            </div>
+        </header>
+
+        <div class="emp-content">
+            <!-- Back Button -->
+            <a href="today.html"
+                style="display:inline-flex;align-items:center;gap:6px;color:var(--text-muted);font-size:14px;font-weight:500;margin-bottom:16px"
+                data-i18n="back">← Back</a>
+
+            <!-- Job Header -->
+            <div id="jobHeader">
+                <h1 id="clientName" style="font-size:22px;font-weight:700;color:var(--color-primary);margin-bottom:4px">
+                    Loading...</h1>
+                <div id="jobAddress"
+                    style="font-size:14px;color:var(--text-muted);display:flex;align-items:center;gap:6px;margin-bottom:12px">
+                    📍 —</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+                    <span class="badge badge-accent" id="jobService">—</span>
+                    <span class="badge badge-primary" id="jobHours">—</span>
+                </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="notes-box hidden" id="notesBox">
+                <i>📌</i>
+                <div id="notesText"></div>
+            </div>
+
+            <!-- Progress -->
+            <div class="checklist-progress">
+                <div class="progress-text">
+                    <strong id="progressCount">0 of 0</strong> <span data-i18n="tasksCompleted">tasks completed</span> —
+                    <strong id="progressPercent">0%</strong>
+                </div>
+                <div class="progress-bar">
+                    <div class="fill" id="progressFill" style="width:0%"></div>
+                </div>
+            </div>
+
+            <!-- General Checklist -->
+            <div class="checklist-section" id="generalSection">
+                <h3>📋 <span data-i18n="generalTasks">General Tasks</span></h3>
+                <div id="generalTasks">
+                    <div class="skeleton skeleton-card" style="height:50px;margin-bottom:8px"></div>
+                    <div class="skeleton skeleton-card" style="height:50px;margin-bottom:8px"></div>
+                    <div class="skeleton skeleton-card" style="height:50px;margin-bottom:8px"></div>
+                </div>
+            </div>
+
+            <!-- Client-Specific Tasks -->
+            <div class="checklist-section hidden" id="clientSection">
+                <h3>⭐ <span data-i18n="clientTasks">Client-Specific Tasks</span></h3>
+                <div id="clientTasks"></div>
+            </div>
+
+            <!-- Mark Complete Button -->
+            <button class="complete-job-btn hidden" id="completeBtn" data-i18n="markComplete">✓ Mark as
+                Complete</button>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth } from '../js/auth.js';
+        import { applyTranslations, createLangToggle, getInitials, showToast, t } from '../js/app.js';
+        import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot, orderBy, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        const assignmentId = new URLSearchParams(window.location.search).get('id');
+        if (!assignmentId) window.location.href = 'today.html';
+
+        let currentUser, assignmentData, allTaskIds = [], completedTasks = {};
+
+        async function init() {
+            currentUser = await requireAuth('employee');
+            document.getElementById('empAvatar').textContent = getInitials(currentUser.name);
+            createLangToggle();
+            applyTranslations();
+            loadJob();
+        }
+
+        function loadJob() {
+            onSnapshot(doc(db, 'assignments', assignmentId), async (snap) => {
+                if (!snap.exists()) { showToast('Assignment not found', 'error'); return; }
+                assignmentData = snap.data();
+                completedTasks = assignmentData.completedTasks || {};
+
+                // Get client name (NO phone)
+                let clientName = 'Client';
+                if (assignmentData.clientId) {
+                    try {
+                        const c = await getDoc(doc(db, 'clients', assignmentData.clientId));
+                        if (c.exists()) clientName = c.data().name;
+                    } catch (e) { }
+                }
+                document.getElementById('clientName').textContent = clientName;
+
+                // Get property info (NO price)
+                let address = '', notes = '', expectedHours = 0, serviceType = '', customTasks = [];
+                if (assignmentData.propertyId) {
+                    try {
+                        const p = await getDoc(doc(db, 'properties', assignmentData.propertyId));
+                        if (p.exists()) {
+                            const pd = p.data();
+                            address = [pd.address, pd.city, pd.state, pd.zip].filter(Boolean).join(', ');
+                            notes = pd.notes || '';
+                            expectedHours = pd.expectedHours || 0;
+                            serviceType = pd.serviceType || assignmentData.serviceType || '';
+                            customTasks = pd.customTasks || [];
+                        }
+                    } catch (e) { }
+                }
+
+                document.getElementById('jobAddress').innerHTML = `📍 ${address || 'No address'}`;
+                document.getElementById('jobService').textContent = serviceType ? serviceType.charAt(0).toUpperCase() + serviceType.slice(1) : '—';
+                document.getElementById('jobHours').textContent = expectedHours ? `⏱ ${expectedHours}h` : '—';
+
+                // Notes
+                if (notes) {
+                    document.getElementById('notesBox').classList.remove('hidden');
+                    document.getElementById('notesText').textContent = notes;
+                }
+
+                // Load general tasks
+                const taskSnap = await getDocs(query(collection(db, 'taskTemplates'), orderBy('order')));
+                const generalTasks = taskSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+                allTaskIds = generalTasks.map(t => t.id);
+                customTasks.forEach((t, i) => allTaskIds.push(`custom_${i}`));
+
+                // Render general tasks
+                const generalContainer = document.getElementById('generalTasks');
+                if (generalTasks.length) {
+                    generalContainer.innerHTML = generalTasks.map(task => {
+                        const checked = completedTasks[task.id] === true;
+                        return `<div class="checklist-item ${checked ? 'checked' : ''}" data-task-id="${task.id}">
+                        <div class="checkbox">${checked ? '✓' : ''}</div>
+                        <span class="task-name">${task.name}</span>
+                    </div>`;
+                    }).join('');
+                } else {
+                    generalContainer.innerHTML = '<p style="color:var(--text-muted);font-size:14px">No general tasks defined</p>';
+                }
+
+                // Render client-specific tasks
+                const clientContainer = document.getElementById('clientTasks');
+                const clientSection = document.getElementById('clientSection');
+                if (customTasks.length) {
+                    clientSection.classList.remove('hidden');
+                    clientContainer.innerHTML = customTasks.map((task, i) => {
+                        const tid = `custom_${i}`;
+                        const checked = completedTasks[tid] === true;
+                        return `<div class="checklist-item ${checked ? 'checked' : ''}" data-task-id="${tid}">
+                        <div class="checkbox">${checked ? '✓' : ''}</div>
+                        <span class="task-name">${task}</span>
+                    </div>`;
+                    }).join('');
+                }
+
+                // Attach click handlers
+                document.querySelectorAll('.checklist-item').forEach(item => {
+                    item.addEventListener('click', () => toggleTask(item.dataset.taskId));
+                });
+
+                updateProgress();
+
+                // If job hasn't started, set to in-progress
+                if (assignmentData.status === 'pending') {
+                    await updateDoc(doc(db, 'assignments', assignmentId), {
+                        status: 'in-progress',
+                        startedAt: Timestamp.now()
+                    });
+                }
+            });
+        }
+
+        async function toggleTask(taskId) {
+            const isChecked = completedTasks[taskId] === true;
+            completedTasks[taskId] = !isChecked;
+
+            // Update UI immediately
+            const item = document.querySelector(`[data-task-id="${taskId}"]`);
+            if (item) {
+                item.classList.toggle('checked', !isChecked);
+                item.querySelector('.checkbox').textContent = !isChecked ? '✓' : '';
+            }
+
+            updateProgress();
+
+            // Save to Firestore immediately
+            try {
+                await updateDoc(doc(db, 'assignments', assignmentId), {
+                    completedTasks: completedTasks
+                });
+            } catch (err) {
+                console.error('Error saving task:', err);
+                showToast('Error saving', 'error');
+                // Revert
+                completedTasks[taskId] = isChecked;
+                if (item) {
+                    item.classList.toggle('checked', isChecked);
+                    item.querySelector('.checkbox').textContent = isChecked ? '✓' : '';
+                }
+                updateProgress();
+            }
+        }
+
+        function updateProgress() {
+            const total = allTaskIds.length;
+            const done = allTaskIds.filter(id => completedTasks[id] === true).length;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+
+            document.getElementById('progressCount').textContent = `${done} of ${total}`;
+            document.getElementById('progressPercent').textContent = `${pct}%`;
+            document.getElementById('progressFill').style.width = `${pct}%`;
+
+            // Show/hide complete button
+            const completeBtn = document.getElementById('completeBtn');
+            if (done === total && total > 0 && assignmentData.status !== 'completed') {
+                completeBtn.classList.remove('hidden');
+            } else {
+                completeBtn.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('completeBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('completeBtn');
+            btn.disabled = true;
+            btn.textContent = 'Completing...';
+            try {
+                await updateDoc(doc(db, 'assignments', assignmentId), {
+                    status: 'completed',
+                    completedAt: Timestamp.now()
+                });
+                showToast('Job completed! Great work! 🎉', 'success');
+                btn.textContent = '✓ Completed!';
+                btn.style.background = 'var(--success)';
+                setTimeout(() => window.location.href = 'today.html', 1500);
+            } catch (err) {
+                showToast('Error completing job', 'error');
+                btn.disabled = false;
+                btn.textContent = t('markComplete');
+            }
+        });
+
+        init();
+    </script>
+</body>
+
+</html>

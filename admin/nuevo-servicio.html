@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nuevo Servicio — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks & Checklists</span></a>
+                <a href="assignments.html" class="active"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">ADMINISTRATOR</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Nuevo Servicio</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <h1>🧹 Nuevo Servicio</h1>
+                </div>
+
+                <div class="card">
+                    <form id="serviceForm">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                            <div class="form-group">
+                                <label>Cliente *</label>
+                                <select id="svcClient" required>
+                                    <option value="">— Seleccionar cliente —</option>
+                                </select>
+                                <div class="error-msg"></div>
+                            </div>
+                            <div class="form-group">
+                                <label>Responsable *</label>
+                                <select id="svcEmployee" required>
+                                    <option value="">— Seleccionar responsable —</option>
+                                </select>
+                                <div class="error-msg"></div>
+                            </div>
+                        </div>
+
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+                            <div class="form-group">
+                                <label>Fecha *</label>
+                                <input type="date" id="svcDate" required>
+                                <div class="error-msg"></div>
+                            </div>
+                            <div class="form-group">
+                                <label>Hora de inicio</label>
+                                <input type="time" id="svcStartTime">
+                            </div>
+                            <div class="form-group">
+                                <label>Hora de finalización</label>
+                                <input type="time" id="svcEndTime">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Dirección (dejar vacío para usar la del cliente)</label>
+                            <input type="text" id="svcAddress" placeholder="Dirección específica del servicio">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Notas / Instrucciones especiales</label>
+                            <textarea id="svcNotes" rows="3"
+                                placeholder="Portería, código de acceso, instrucciones..."></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Tareas especiales (una por línea)</label>
+                            <textarea id="svcSpecialTasks" rows="3"
+                                placeholder="Limpiar horno&#10;Lavar cortinas&#10;Organizar closet"></textarea>
+                        </div>
+
+                        <div style="display:flex;gap:12px;margin-top:16px">
+                            <button type="button" class="btn btn-primary btn-lg" id="createServiceBtn">🧹 Crear
+                                Servicio</button>
+                            <button type="button" class="btn btn-secondary btn-lg" id="cleaningCardBtn">📄 Tarjeta de
+                                Limpieza</button>
+                        </div>
+                    </form>
+
+                    <!-- Success Message -->
+                    <div id="successMessage" class="hidden"
+                        style="margin-top:20px;padding:16px;background:var(--color-success-bg);color:var(--color-success);border-radius:var(--radius);font-size:14px">
+                        <strong>✅ Servicio creado exitosamente!</strong>
+                        <div id="createdServiceId" style="font-family:monospace;margin-top:4px"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cleaning Card Modal -->
+    <div class="modal-overlay hidden" id="cleaningCardModal">
+        <div class="modal" style="max-width:640px">
+            <div class="modal-header">
+                <h2>📄 Tarjeta de Limpieza</h2>
+                <button class="close-btn" id="closeCardModal">✕</button>
+            </div>
+            <div class="modal-body" id="cleaningCardContent">
+                <p style="color:var(--text-muted)">Primero completa el formulario del servicio</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancelCardModal">Cerrar</button>
+                <button class="btn btn-primary" id="printCardBtn">🖨️ Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, showToast, getInitials, validateForm, clearForm, openModal, closeModal } from '../js/app.js';
+        import { collection, getDocs, addDoc, query, where, doc, getDoc, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser, clientsCache = [], employeesCache = [];
+        let lastCreatedService = null;
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            await loadDropdowns();
+        }
+
+        async function loadDropdowns() {
+            // Load clients
+            const cSnap = await getDocs(collection(db, 'clients'));
+            const cSel = document.getElementById('svcClient');
+            cSnap.forEach(d => {
+                const c = d.data();
+                if (c.active !== false) {
+                    clientsCache.push({ id: d.id, ...c });
+                    const o = document.createElement('option');
+                    o.value = d.id;
+                    o.textContent = c.name;
+                    cSel.appendChild(o);
+                }
+            });
+
+            // Load employees
+            const eSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'employee')));
+            const eSel = document.getElementById('svcEmployee');
+            eSnap.forEach(d => {
+                const e = d.data();
+                if (e.active !== false) {
+                    employeesCache.push({ id: d.id, ...e });
+                    const o = document.createElement('option');
+                    o.value = d.id;
+                    o.textContent = e.name;
+                    eSel.appendChild(o);
+                }
+            });
+        }
+
+        // Create service
+        document.getElementById('createServiceBtn').addEventListener('click', async () => {
+            const form = document.getElementById('serviceForm');
+            if (!validateForm(form)) return;
+
+            const btn = document.getElementById('createServiceBtn');
+            btn.disabled = true;
+            btn.textContent = 'Creando...';
+
+            const clientId = document.getElementById('svcClient').value;
+            const employeeId = document.getElementById('svcEmployee').value;
+            const client = clientsCache.find(c => c.id === clientId);
+            const employee = employeesCache.find(e => e.id === employeeId);
+
+            const addressInput = document.getElementById('svcAddress').value.trim();
+            const address = addressInput || (client ? client.address : '') || '';
+
+            const specialText = document.getElementById('svcSpecialTasks').value.trim();
+            const specialTasks = specialText ? specialText.split('\n').map(s => s.trim()).filter(Boolean) : [];
+
+            const serviceId = 'S' + Date.now();
+
+            const serviceData = {
+                serviceId,
+                clientId,
+                clientName: client ? client.name : '',
+                employeeId,
+                employeeName: employee ? employee.name : '',
+                date: document.getElementById('svcDate').value,
+                startTime: document.getElementById('svcStartTime').value || '',
+                endTime: document.getElementById('svcEndTime').value || '',
+                address,
+                notes: document.getElementById('svcNotes').value.trim(),
+                specialTasks,
+                status: 'pending',
+                checklist: {},
+                checklistSavedAt: null,
+                createdAt: Timestamp.now()
+            };
+
+            try {
+                await addDoc(collection(db, 'servicios'), serviceData);
+                lastCreatedService = serviceData;
+                showToast('¡Servicio creado exitosamente! 🎉', 'success');
+                document.getElementById('successMessage').classList.remove('hidden');
+                document.getElementById('createdServiceId').textContent = `ID: ${serviceId}`;
+                clearForm(form);
+            } catch (err) {
+                showToast('Error al crear servicio', 'error');
+                console.error(err);
+            }
+            btn.disabled = false;
+            btn.textContent = '🧹 Crear Servicio';
+        });
+
+        // Cleaning Card
+        const cardModal = document.getElementById('cleaningCardModal');
+        document.getElementById('cleaningCardBtn').addEventListener('click', () => {
+            const clientId = document.getElementById('svcClient').value;
+            const employeeId = document.getElementById('svcEmployee').value;
+            const client = clientsCache.find(c => c.id === clientId);
+            const employee = employeesCache.find(e => e.id === employeeId);
+            const addressInput = document.getElementById('svcAddress').value.trim();
+            const address = addressInput || (client ? client.address : '') || 'Sin dirección';
+
+            const content = document.getElementById('cleaningCardContent');
+            content.innerHTML = `
+                <div class="cleaning-card-print">
+                    <h2>🧹 Magic Maid Cleaning — Tarjeta de Servicio</h2>
+                    <hr style="border-color:var(--border-color);margin-bottom:16px">
+                    <div class="info-row"><strong>Cliente:</strong> ${client ? client.name : '—'}</div>
+                    <div class="info-row"><strong>Responsable:</strong> ${employee ? employee.name : '—'}</div>
+                    <div class="info-row"><strong>Fecha:</strong> ${document.getElementById('svcDate').value || '—'}</div>
+                    <div class="info-row"><strong>Hora:</strong> ${document.getElementById('svcStartTime').value || '—'} — ${document.getElementById('svcEndTime').value || '—'}</div>
+                    <div class="info-row"><strong>Dirección:</strong> ${address}</div>
+                    ${document.getElementById('svcNotes').value.trim() ? `<div class="info-row"><strong>Notas:</strong> ${document.getElementById('svcNotes').value.trim()}</div>` : ''}
+                    ${document.getElementById('svcSpecialTasks').value.trim() ? `<div style="margin-top:12px"><strong style="color:var(--color-primary)">Tareas Especiales:</strong><ul style="margin-top:6px;padding-left:20px;list-style:disc">${document.getElementById('svcSpecialTasks').value.trim().split('\n').filter(Boolean).map(t => `<li style="font-size:14px;margin-bottom:4px">${t.trim()}</li>`).join('')}</ul></div>` : ''}
+                </div>
+            `;
+            openModal(cardModal);
+        });
+
+        document.getElementById('closeCardModal').onclick = () => closeModal(cardModal);
+        document.getElementById('cancelCardModal').onclick = () => closeModal(cardModal);
+        document.getElementById('printCardBtn').onclick = () => window.print();
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

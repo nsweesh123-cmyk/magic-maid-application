@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html" class="active"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">Administrator</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Reports</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+            <div class="page-content">
+                <div class="page-header">
+                    <h1>Reports</h1>
+                    <button class="btn btn-primary" id="exportBtn">📥 Export CSV</button>
+                </div>
+
+                <!-- Filter Tabs -->
+                <div class="tabs" id="periodTabs">
+                    <button class="tab" data-period="today">Today</button>
+                    <button class="tab" data-period="week">This Week</button>
+                    <button class="tab active" data-period="month">This Month</button>
+                    <button class="tab" data-period="lastmonth">Last Month</button>
+                    <button class="tab" data-period="all">All Time</button>
+                </div>
+
+                <!-- Stats -->
+                <div class="stats-row">
+                    <div class="stat-card">
+                        <div class="stat-icon gold">💰</div>
+                        <div class="stat-label">Total Revenue</div>
+                        <div class="stat-value" id="rRevenue">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon blue">📊</div>
+                        <div class="stat-label">Avg Price / Job</div>
+                        <div class="stat-value" id="rAvg">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon green">✅</div>
+                        <div class="stat-label">Total Completed</div>
+                        <div class="stat-value" id="rTotal">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon navy">⭐</div>
+                        <div class="stat-label">Most Requested</div>
+                        <div class="stat-value" id="rMost" style="font-size:18px">—</div>
+                    </div>
+                </div>
+
+                <!-- Chart -->
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h2>Revenue by Week</h2>
+                    </div>
+                    <div class="chart-container"><canvas id="revenueChart"></canvas></div>
+                </div>
+
+                <!-- Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Completed Jobs</h2>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Client</th>
+                                    <th>Employee</th>
+                                    <th>Service</th>
+                                    <th>Price</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reportBody">
+                                <tr>
+                                    <td colspan="5" class="text-center" style="padding:40px;color:var(--text-muted)">
+                                        Loading...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, getInitials, formatCurrency, formatDate, exportToCSV } from '../js/app.js';
+        import { collection, query, where, getDocs, doc, getDoc }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser, currentPeriod = 'month', reportData = [];
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadReport();
+        }
+
+        // Period tabs
+        document.querySelectorAll('#periodTabs .tab').forEach(t => {
+            t.onclick = () => {
+                document.querySelectorAll('#periodTabs .tab').forEach(x => x.classList.remove('active'));
+                t.classList.add('active');
+                currentPeriod = t.dataset.period;
+                loadReport();
+            };
+        });
+
+        function getDateRange() {
+            const now = new Date();
+            const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+            const pad = n => String(n).padStart(2, '0');
+            switch (currentPeriod) {
+                case 'today': { const s = `${y}-${pad(m + 1)}-${pad(d)}`; return [s, s]; }
+                case 'week': {
+                    const day = now.getDay();
+                    const start = new Date(now); start.setDate(d - day);
+                    const end = new Date(start); end.setDate(start.getDate() + 6);
+                    return [`${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+                    `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`];
+                }
+                case 'month': return [`${y}-${pad(m + 1)}-01`, `${y}-${pad(m + 1)}-31`];
+                case 'lastmonth': {
+                    const pm = m === 0 ? 11 : m - 1, py = m === 0 ? y - 1 : y;
+                    return [`${py}-${pad(pm + 1)}-01`, `${py}-${pad(pm + 1)}-31`];
+                }
+                default: return ['2000-01-01', '2099-12-31'];
+            }
+        }
+
+        async function loadReport() {
+            const [from, to] = getDateRange();
+            const snap = await getDocs(query(collection(db, 'assignments'),
+                where('status', '==', 'completed'), where('date', '>=', from), where('date', '<=', to)));
+
+            reportData = [];
+            let totalRevenue = 0;
+            const serviceCounts = {};
+
+            for (const d of snap.docs) {
+                const a = d.data();
+                let clientName = '—', empName = '—', price = 0;
+                try {
+                    if (a.clientId) { const c = await getDoc(doc(db, 'clients', a.clientId)); if (c.exists()) clientName = c.data().name; }
+                    if (a.employeeId) { const e = await getDoc(doc(db, 'users', a.employeeId)); if (e.exists()) empName = e.data().name; }
+                    if (a.propertyId) { const p = await getDoc(doc(db, 'properties', a.propertyId)); if (p.exists()) price = p.data().price || 0; }
+                } catch (e) { }
+                totalRevenue += price;
+                const svc = a.serviceType || 'standard';
+                serviceCounts[svc] = (serviceCounts[svc] || 0) + 1;
+                reportData.push({ date: a.date, client: clientName, employee: empName, service: svc, price });
+            }
+
+            const total = reportData.length;
+            document.getElementById('rRevenue').textContent = formatCurrency(totalRevenue);
+            document.getElementById('rAvg').textContent = total ? formatCurrency(totalRevenue / total) : '$0';
+            document.getElementById('rTotal').textContent = total;
+            const mostSvc = Object.entries(serviceCounts).sort((a, b) => b[1] - a[1])[0];
+            document.getElementById('rMost').textContent = mostSvc ? mostSvc[0].charAt(0).toUpperCase() + mostSvc[0].slice(1) : '—';
+
+            // Table
+            const tbody = document.getElementById('reportBody');
+            if (!reportData.length) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding:40px;color:var(--text-muted)">No completed jobs in this period</td></tr>`;
+            } else {
+                tbody.innerHTML = reportData.map(r => `<tr><td>${formatDate(r.date)}</td><td>${r.client}</td><td>${r.employee}</td><td>${r.service}</td><td>${formatCurrency(r.price)}</td></tr>`).join('');
+            }
+
+            drawChart(reportData);
+        }
+
+        // Bar Chart using Canvas API
+        function drawChart(data) {
+            const canvas = document.getElementById('revenueChart');
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = 300 * dpr;
+            canvas.style.width = rect.width + 'px';
+            canvas.style.height = '300px';
+            ctx.scale(dpr, dpr);
+            const W = rect.width, H = 300;
+            ctx.clearRect(0, 0, W, H);
+
+            // Group by week
+            const weeks = {};
+            data.forEach(r => {
+                const d = new Date(r.date + 'T00:00:00');
+                const weekStart = new Date(d);
+                weekStart.setDate(d.getDate() - d.getDay());
+                const key = `${weekStart.getMonth() + 1}/${weekStart.getDate()}`;
+                weeks[key] = (weeks[key] || 0) + r.price;
+            });
+
+            const labels = Object.keys(weeks);
+            const values = Object.values(weeks);
+            if (!labels.length) {
+                ctx.fillStyle = '#9ca3af';
+                ctx.font = '14px Roboto';
+                ctx.textAlign = 'center';
+                ctx.fillText('No data for this period', W / 2, H / 2);
+                return;
+            }
+
+            const maxVal = Math.max(...values, 1);
+            const padding = { top: 20, right: 20, bottom: 40, left: 60 };
+            const chartW = W - padding.left - padding.right;
+            const chartH = H - padding.top - padding.bottom;
+            const barW = Math.min(50, (chartW / labels.length) * 0.6);
+            const gap = chartW / labels.length;
+
+            // Y axis
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#9ca3af';
+            ctx.font = '11px Roboto';
+            ctx.textAlign = 'right';
+            for (let i = 0; i <= 4; i++) {
+                const y = padding.top + chartH - (chartH / 4) * i;
+                ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(W - padding.right, y); ctx.stroke();
+                ctx.fillText('$' + Math.round(maxVal / 4 * i), padding.left - 8, y + 4);
+            }
+
+            // Bars
+            ctx.textAlign = 'center';
+            labels.forEach((label, i) => {
+                const x = padding.left + gap * i + gap / 2 - barW / 2;
+                const barH = (values[i] / maxVal) * chartH;
+                const y = padding.top + chartH - barH;
+
+                // Gradient bar
+                const grad = ctx.createLinearGradient(x, y, x, y + barH);
+                grad.addColorStop(0, '#deb423');
+                grad.addColorStop(1, '#c49e1a');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.roundRect(x, y, barW, barH, [4, 4, 0, 0]);
+                ctx.fill();
+
+                // Label
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '11px Roboto';
+                ctx.fillText(label, x + barW / 2, H - padding.bottom + 20);
+
+                // Value on top
+                ctx.fillStyle = '#042d62';
+                ctx.font = 'bold 11px Roboto';
+                ctx.fillText('$' + values[i], x + barW / 2, y - 6);
+            });
+        }
+
+        // Export
+        document.getElementById('exportBtn').onclick = () => {
+            if (!reportData.length) return;
+            exportToCSV(reportData, 'magic_maid_report');
+        };
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        window.addEventListener('resize', () => { if (reportData.length) drawChart(reportData); });
+        init();
+    </script>
+</body>
+
+</html>

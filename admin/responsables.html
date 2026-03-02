@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Responsables — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html" class="active"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks & Checklists</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">ADMINISTRATOR</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Responsables</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <h1>🧑‍💼 Responsables</h1>
+                    <button class="btn btn-secondary" id="shareAllBtn">📤 Compartir acceso</button>
+                </div>
+
+                <div class="admin-two-panel">
+                    <!-- Left: Form -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2 id="workerFormTitle">Registrar Trabajador</h2>
+                        </div>
+                        <form id="workerForm">
+                            <input type="hidden" id="workerId">
+                            <div class="form-group">
+                                <label>Nombre *</label>
+                                <input type="text" id="workerName" required placeholder="Nombre completo">
+                                <div class="error-msg"></div>
+                            </div>
+                            <div class="form-group">
+                                <label>Código de usuario *</label>
+                                <input type="text" id="workerCode" required placeholder="Ej: ana01, maria_g">
+                                <div class="error-msg"></div>
+                            </div>
+                            <div class="form-group">
+                                <label>Email (para login con Firebase Auth)</label>
+                                <input type="email" id="workerEmail" placeholder="email@ejemplo.com">
+                            </div>
+                            <div class="form-group">
+                                <label>Notas</label>
+                                <textarea id="workerNotes" rows="2"
+                                    placeholder="Notas sobre el trabajador..."></textarea>
+                            </div>
+                            <div style="display:flex;gap:12px;margin-top:12px">
+                                <button type="button" class="btn btn-primary" id="saveWorkerBtn">💾 Guardar</button>
+                                <button type="button" class="btn btn-secondary hidden"
+                                    id="cancelWorkerBtn">Cancelar</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Right: Worker List -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Lista de Trabajadores</h2>
+                        </div>
+                        <div id="workersList">
+                            <div style="padding:40px;text-align:center;color:var(--text-muted)">Cargando...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, showToast, getInitials, validateForm, clearForm } from '../js/app.js';
+        import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser, allWorkers = [];
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadWorkers();
+        }
+
+        function getBaseUrl() {
+            const loc = window.location;
+            return `${loc.protocol}//${loc.host}${loc.pathname.replace(/admin\/.*$/, '')}`;
+        }
+
+        function loadWorkers() {
+            const q = query(collection(db, 'users'), where('role', '==', 'employee'));
+            onSnapshot(q, (snap) => {
+                allWorkers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderWorkers();
+            });
+        }
+
+        function renderWorkers() {
+            const list = document.getElementById('workersList');
+            if (!allWorkers.length) {
+                list.innerHTML = `<div class="empty-state"><i>🧑‍💼</i><h3>Sin trabajadores</h3><p>Agrega tu primer trabajador</p></div>`;
+                return;
+            }
+            const baseUrl = getBaseUrl();
+            list.innerHTML = allWorkers.map(w => {
+                const code = w.code || w.email || w.id;
+                const link = `${baseUrl}employee/today.html?role=trabajador&user=${encodeURIComponent(code)}`;
+                return `<div class="worker-link-row">
+                    <div style="flex-shrink:0">
+                        <div class="worker-name">${w.name || '—'}</div>
+                        <div class="worker-code">Código: ${code}</div>
+                        ${w.notes ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${w.notes}</div>` : ''}
+                    </div>
+                    <div class="worker-link">${link}</div>
+                    <button class="copy-btn" data-link="${link}">📋 Copiar link</button>
+                    <button class="btn btn-ghost btn-sm edit-worker" data-id="${w.id}">✏️</button>
+                </div>`;
+            }).join('');
+
+            list.querySelectorAll('.copy-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(btn.dataset.link);
+                        btn.textContent = '✓ Copiado!';
+                        setTimeout(() => { btn.textContent = '📋 Copiar link'; }, 2000);
+                        showToast('Link copiado al portapapeles', 'success');
+                    } catch (e) {
+                        // Fallback
+                        const ta = document.createElement('textarea');
+                        ta.value = btn.dataset.link;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        ta.remove();
+                        showToast('Link copiado', 'success');
+                    }
+                });
+            });
+
+            list.querySelectorAll('.edit-worker').forEach(btn => {
+                btn.addEventListener('click', () => editWorker(btn.dataset.id));
+            });
+        }
+
+        function editWorker(id) {
+            const w = allWorkers.find(x => x.id === id);
+            if (!w) return;
+            document.getElementById('workerFormTitle').textContent = 'Editar Trabajador';
+            document.getElementById('workerId').value = id;
+            document.getElementById('workerName').value = w.name || '';
+            document.getElementById('workerCode').value = w.code || '';
+            document.getElementById('workerEmail').value = w.email || '';
+            document.getElementById('workerNotes').value = w.notes || '';
+            document.getElementById('cancelWorkerBtn').classList.remove('hidden');
+        }
+
+        document.getElementById('cancelWorkerBtn').onclick = () => {
+            clearForm(document.getElementById('workerForm'));
+            document.getElementById('workerId').value = '';
+            document.getElementById('workerFormTitle').textContent = 'Registrar Trabajador';
+            document.getElementById('cancelWorkerBtn').classList.add('hidden');
+        };
+
+        document.getElementById('saveWorkerBtn').addEventListener('click', async () => {
+            const form = document.getElementById('workerForm');
+            if (!validateForm(form)) return;
+
+            const btn = document.getElementById('saveWorkerBtn');
+            btn.disabled = true;
+            const id = document.getElementById('workerId').value;
+            const data = {
+                name: document.getElementById('workerName').value.trim(),
+                code: document.getElementById('workerCode').value.trim(),
+                email: document.getElementById('workerEmail').value.trim(),
+                notes: document.getElementById('workerNotes').value.trim(),
+                role: 'employee',
+                active: true
+            };
+
+            try {
+                if (id) {
+                    await updateDoc(doc(db, 'users', id), data);
+                    showToast('¡Trabajador actualizado!', 'success');
+                } else {
+                    data.language = 'es';
+                    data.createdAt = Timestamp.now();
+                    await addDoc(collection(db, 'users'), data);
+                    showToast('¡Trabajador registrado!', 'success');
+                }
+                clearForm(form);
+                document.getElementById('workerId').value = '';
+                document.getElementById('workerFormTitle').textContent = 'Registrar Trabajador';
+                document.getElementById('cancelWorkerBtn').classList.add('hidden');
+            } catch (err) {
+                showToast('Error al guardar', 'error');
+                console.error(err);
+            }
+            btn.disabled = false;
+        });
+
+        // Share all
+        document.getElementById('shareAllBtn').addEventListener('click', async () => {
+            if (!allWorkers.length) { showToast('No hay trabajadores registrados', 'info'); return; }
+            const baseUrl = getBaseUrl();
+            const text = allWorkers.map(w => {
+                const code = w.code || w.email || w.id;
+                return `${w.name}: ${baseUrl}employee/today.html?role=trabajador&user=${encodeURIComponent(code)}`;
+            }).join('\n');
+            try {
+                await navigator.clipboard.writeText(text);
+                showToast('¡Todos los links copiados al portapapeles!', 'success');
+            } catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                showToast('Links copiados', 'success');
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

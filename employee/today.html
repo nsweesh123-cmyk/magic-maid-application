@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios Asignados — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="emp-layout">
+        <header class="emp-header">
+            <img src="../assets/logo.png" alt="Magic Maid Cleaning" class="logo">
+            <div class="emp-header-right">
+                <span class="badge badge-primary" id="roleBadge">Empleado</span>
+                <button class="lang-toggle" id="langToggle">EN</button>
+                <div class="avatar-sm" id="empAvatar">?</div>
+                <button class="btn btn-ghost btn-sm" id="logoutBtn" title="Logout">⏻</button>
+            </div>
+        </header>
+
+        <!-- Stats Bar -->
+        <div style="padding:20px 20px 0;max-width:1400px;margin:0 auto">
+            <div class="emp-greeting">
+                <h1 id="greeting">Hola! 👋</h1>
+                <p id="todayDate"></p>
+            </div>
+            <div class="emp-stats-bar">
+                <div class="emp-stat-mini">
+                    <div class="stat-num" id="statTotal">0</div>
+                    <div class="stat-lbl">Total</div>
+                </div>
+                <div class="emp-stat-mini completed">
+                    <div class="stat-num" id="statCompleted">0</div>
+                    <div class="stat-lbl">Completados</div>
+                </div>
+                <div class="emp-stat-mini pending">
+                    <div class="stat-num" id="statPending">0</div>
+                    <div class="stat-lbl">Pendientes</div>
+                </div>
+                <div class="emp-stat-mini overdue">
+                    <div class="stat-num" id="statOverdue">0</div>
+                    <div class="stat-lbl">Atrasados</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Two Column Layout -->
+        <div class="emp-two-col">
+            <!-- LEFT: Service Cards -->
+            <div>
+                <div class="emp-section-title">
+                    <h2>Servicios Asignados</h2>
+                    <span class="count-badge" id="countBadge">0</span>
+                </div>
+                <div class="emp-services-panel" id="servicesList">
+                    <div class="skeleton skeleton-card" style="height:120px"></div>
+                    <div class="skeleton skeleton-card" style="height:120px"></div>
+                </div>
+            </div>
+
+            <!-- RIGHT: Checklist Panel -->
+            <div class="emp-checklist-panel" id="checklistPanel">
+                <div class="checklist-empty">
+                    <i>📋</i>
+                    <h3>Selecciona un servicio</h3>
+                    <p>Haz clic en una tarjeta de servicio para ver y completar su checklist</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { applyTranslations, createLangToggle, getInitials, getGreeting, getTodayStr, showToast } from '../js/app.js';
+        import { collection, query, where, onSnapshot, doc, getDoc, updateDoc, getDocs, orderBy, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser, allServices = [], selectedServiceId = null;
+
+        // --- Default checklist categories ---
+        const DEFAULT_CHECKLIST = {
+            'COCINA': [
+                'Limpiar mesones y superficies', 'Limpiar estufa y hornillas', 'Limpiar microondas por dentro y fuera',
+                'Limpiar fregadero', 'Limpiar frente de gabinetes', 'Limpiar electrodomésticos (exterior)',
+                'Sacar basura', 'Barrer y trapear piso', 'Limpiar mesa y sillas'
+            ],
+            'BAÑOS': [
+                'Limpiar inodoro (interior y exterior)', 'Limpiar lavamanos y grifo', 'Limpiar espejo',
+                'Limpiar ducha/bañera', 'Limpiar azulejos y paredes', 'Limpiar piso',
+                'Reponer papel higiénico', 'Vaciar papelera', 'Organizar productos'
+            ],
+            'HABITACIONES': [
+                'Tender cama con sábanas limpias', 'Sacudir muebles y superficies', 'Limpiar espejos',
+                'Aspirar/barrer piso', 'Trapear piso', 'Limpiar ventanas por dentro',
+                'Organizar objetos', 'Vaciar papeleras'
+            ],
+            'SALA / COMEDOR': [
+                'Sacudir muebles y estantes', 'Limpiar mesas', 'Limpiar espejos y vidrios',
+                'Aspirar sofás', 'Aspirar/barrer piso', 'Trapear piso',
+                'Organizar cojines y decoración'
+            ],
+            'ÁREAS COMUNES': [
+                'Limpiar pasillos', 'Limpiar escaleras', 'Sacudir lámparas y ventiladores',
+                'Limpiar puertas y marcos', 'Limpiar interruptores y manijas',
+                'Limpiar zócalos/rodapiés'
+            ],
+            'DEEP CLEAN': [
+                'Limpiar horno por dentro', 'Limpiar refrigerador por dentro', 'Limpiar detrás de muebles',
+                'Limpiar ventanas (interior y exterior)', 'Limpiar persianas/cortinas',
+                'Desinfección profunda de baños', 'Limpieza de closets por dentro'
+            ]
+        };
+
+        async function init() {
+            currentUser = await requireAuth('employee');
+            document.getElementById('empAvatar').textContent = getInitials(currentUser.name);
+            document.getElementById('greeting').textContent = `${getGreeting()}, ${(currentUser.name || '').split(' ')[0]}! 👋`;
+            document.getElementById('todayDate').textContent = new Date().toLocaleDateString('es-ES', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+            createLangToggle();
+            applyTranslations();
+            loadServices();
+        }
+
+        function computeStatus(svc) {
+            if (svc.status === 'completed') return 'completed';
+            const today = getTodayStr();
+            if (svc.date < today) return 'overdue';
+            return 'pending';
+        }
+
+        function loadServices() {
+            const q = query(collection(db, 'servicios'), where('employeeId', '==', currentUser.uid));
+            onSnapshot(q, async (snap) => {
+                allServices = snap.docs.map(d => {
+                    const data = d.data();
+                    const status = computeStatus(data);
+                    return { id: d.id, ...data, _status: status };
+                });
+
+                // Update counters
+                const total = allServices.length;
+                const completed = allServices.filter(s => s._status === 'completed').length;
+                const pending = allServices.filter(s => s._status === 'pending').length;
+                const overdue = allServices.filter(s => s._status === 'overdue').length;
+
+                document.getElementById('statTotal').textContent = total;
+                document.getElementById('statCompleted').textContent = completed;
+                document.getElementById('statPending').textContent = pending;
+                document.getElementById('statOverdue').textContent = overdue;
+                document.getElementById('countBadge').textContent = total;
+
+                renderServiceCards();
+
+                // If selected service still exists, refresh checklist
+                if (selectedServiceId) {
+                    const svc = allServices.find(s => s.id === selectedServiceId);
+                    if (svc) renderChecklist(svc);
+                }
+            });
+        }
+
+        function renderServiceCards() {
+            const list = document.getElementById('servicesList');
+            if (!allServices.length) {
+                list.innerHTML = `<div class="empty-state"><i>🎉</i><h3>Sin servicios asignados</h3><p>No tienes servicios asignados. ¡Disfruta tu día!</p></div>`;
+                return;
+            }
+
+            // Sort: overdue first, then pending, then completed
+            const order = { overdue: 0, pending: 1, completed: 2 };
+            const sorted = [...allServices].sort((a, b) => (order[a._status] || 0) - (order[b._status] || 0));
+
+            list.innerHTML = sorted.map(svc => {
+                const isActive = svc.id === selectedServiceId ? 'active' : '';
+                const statusLabel = svc._status === 'completed' ? 'Completado' : svc._status === 'overdue' ? 'Atrasado' : 'Pendiente';
+                const badgeClass = svc._status === 'completed' ? 'badge-completed' : svc._status === 'overdue' ? 'badge-overdue' : 'badge-pending';
+                const specialHtml = (svc.specialTasks && svc.specialTasks.length)
+                    ? `<div class="svc-special"><strong>Tareas especiales:</strong> ${svc.specialTasks.join(', ')}</div>` : '';
+
+                return `<div class="service-card status-${svc._status} ${isActive}" data-id="${svc.id}">
+                    <div style="display:flex;justify-content:space-between;align-items:start">
+                        <div class="svc-client">${svc.clientName || 'Cliente'}</div>
+                        <span class="badge ${badgeClass}">${statusLabel}</span>
+                    </div>
+                    <div class="svc-date">📅 ${svc.date || '—'}</div>
+                    <div class="svc-address">📍 ${svc.address || 'Sin dirección'}</div>
+                    <div class="svc-id">ID: ${svc.serviceId || svc.id}</div>
+                    ${specialHtml}
+                </div>`;
+            }).join('');
+
+            // Click handlers
+            list.querySelectorAll('.service-card').forEach(card => {
+                card.addEventListener('click', () => {
+                    selectedServiceId = card.dataset.id;
+                    // Update active class
+                    list.querySelectorAll('.service-card').forEach(c => c.classList.remove('active'));
+                    card.classList.add('active');
+                    const svc = allServices.find(s => s.id === selectedServiceId);
+                    if (svc) renderChecklist(svc);
+                });
+            });
+        }
+
+        async function renderChecklist(svc) {
+            const panel = document.getElementById('checklistPanel');
+            const checklist = svc.checklist || {};
+
+            // Build task list: default + extra tasks from Firestore
+            let allTasks = [];
+            for (const [category, tasks] of Object.entries(DEFAULT_CHECKLIST)) {
+                for (const task of tasks) {
+                    const key = `${category}__${task}`;
+                    allTasks.push({ key, category, name: task });
+                }
+            }
+
+            // Load extra tasks
+            try {
+                const extraSnap = await getDocs(collection(db, 'extraTasks'));
+                extraSnap.forEach(d => {
+                    const et = d.data();
+                    const key = `extra__${d.id}`;
+                    allTasks.push({ key, category: (et.category || 'OTRO').toUpperCase(), name: et.text });
+                });
+            } catch (e) { console.warn('Could not load extra tasks:', e); }
+
+            // Count progress
+            const totalTasks = allTasks.length;
+            let doneTasks = 0;
+            allTasks.forEach(t => {
+                const state = checklist[t.key];
+                if (state === 'done' || state === 'na') doneTasks++;
+            });
+            const pct = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
+
+            // Group by category
+            const grouped = {};
+            allTasks.forEach(t => {
+                if (!grouped[t.category]) grouped[t.category] = [];
+                grouped[t.category].push(t);
+            });
+
+            panel.innerHTML = `
+                <div style="margin-bottom:20px">
+                    <h2 style="font-size:18px;font-weight:700;color:var(--color-primary);margin-bottom:4px">${svc.clientName || 'Cliente'}</h2>
+                    <div style="font-size:13px;color:var(--text-muted);margin-bottom:4px">📅 ${svc.date || '—'} &nbsp;|&nbsp; ID: ${svc.serviceId || svc.id}</div>
+                </div>
+                <div class="checklist-progress">
+                    <div class="progress-text">
+                        <strong id="cpCount">${doneTasks}/${totalTasks}</strong> tareas completadas —
+                        <strong id="cpPct">${pct}%</strong>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="fill" id="cpFill" style="width:${pct}%"></div>
+                    </div>
+                </div>
+                ${Object.entries(grouped).map(([cat, tasks]) => `
+                    <div class="checklist-section">
+                        <h3>📋 ${cat}</h3>
+                        ${tasks.map(t => {
+                const state = checklist[t.key] || null;
+                const isDone = state === 'done';
+                const isNA = state === 'na';
+                const itemClass = isDone ? 'checked' : isNA ? 'na-checked' : '';
+                return `<div class="checklist-item ${itemClass}" data-key="${t.key}">
+                                <div class="checkbox done-cb">${isDone ? '✓' : ''}</div>
+                                <span class="task-name">${t.name}</span>
+                                <span class="na-label">N/A</span>
+                                <div class="na-checkbox ${isNA ? 'active' : ''}" data-key="${t.key}">N/A</div>
+                            </div>`;
+            }).join('')}
+                    </div>
+                `).join('')}
+                <button class="save-checklist-btn" id="saveChecklistBtn">💾 Guardar checklist</button>
+            `;
+
+            // Attach event handlers
+            panel.querySelectorAll('.done-cb').forEach(cb => {
+                cb.closest('.checklist-item').addEventListener('click', (e) => {
+                    if (e.target.closest('.na-checkbox')) return; // Don't trigger on N/A click
+                    const item = cb.closest('.checklist-item');
+                    const key = item.dataset.key;
+                    const current = checklist[key];
+                    if (current === 'done') {
+                        delete checklist[key];
+                        item.classList.remove('checked', 'na-checked');
+                        cb.textContent = '';
+                    } else {
+                        checklist[key] = 'done';
+                        item.classList.add('checked');
+                        item.classList.remove('na-checked');
+                        cb.textContent = '✓';
+                        item.querySelector('.na-checkbox').classList.remove('active');
+                    }
+                    updateProgressUI(allTasks, checklist);
+                });
+            });
+
+            panel.querySelectorAll('.na-checkbox').forEach(nacb => {
+                nacb.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const item = nacb.closest('.checklist-item');
+                    const key = nacb.dataset.key;
+                    const current = checklist[key];
+                    if (current === 'na') {
+                        delete checklist[key];
+                        item.classList.remove('na-checked', 'checked');
+                        nacb.classList.remove('active');
+                        item.querySelector('.done-cb').textContent = '';
+                    } else {
+                        checklist[key] = 'na';
+                        item.classList.add('na-checked');
+                        item.classList.remove('checked');
+                        nacb.classList.add('active');
+                        item.querySelector('.done-cb').textContent = '';
+                    }
+                    updateProgressUI(allTasks, checklist);
+                });
+            });
+
+            // Save button
+            document.getElementById('saveChecklistBtn').addEventListener('click', async () => {
+                const btn = document.getElementById('saveChecklistBtn');
+                btn.disabled = true;
+                btn.textContent = 'Guardando...';
+                try {
+                    // Determine if all tasks are done
+                    let allDone = true;
+                    allTasks.forEach(t => {
+                        const s = checklist[t.key];
+                        if (s !== 'done' && s !== 'na') allDone = false;
+                    });
+                    const updateData = {
+                        checklist: checklist,
+                        checklistSavedAt: Timestamp.now()
+                    };
+                    if (allDone) updateData.status = 'completed';
+                    await updateDoc(doc(db, 'servicios', svc.id), updateData);
+                    showToast('¡Checklist guardado exitosamente! ✅', 'success');
+                    btn.textContent = '✓ Guardado';
+                    setTimeout(() => { btn.textContent = '💾 Guardar checklist'; btn.disabled = false; }, 2000);
+                } catch (err) {
+                    console.error('Error saving checklist:', err);
+                    showToast('Error al guardar checklist', 'error');
+                    btn.textContent = '💾 Guardar checklist';
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        function updateProgressUI(allTasks, checklist) {
+            const totalTasks = allTasks.length;
+            let doneTasks = 0;
+            allTasks.forEach(t => {
+                const state = checklist[t.key];
+                if (state === 'done' || state === 'na') doneTasks++;
+            });
+            const pct = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
+            document.getElementById('cpCount').textContent = `${doneTasks}/${totalTasks}`;
+            document.getElementById('cpPct').textContent = `${pct}%`;
+            document.getElementById('cpFill').style.width = `${pct}%`;
+        }
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

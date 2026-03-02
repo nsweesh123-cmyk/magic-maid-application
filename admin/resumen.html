@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumen — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks & Checklists</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">ADMINISTRATOR</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb"><span>Admin</span><i>›</i><span class="current">Resumen</span></div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <div class="page-header">
+                    <h1>📊 Resumen General</h1>
+                </div>
+
+                <!-- Stats -->
+                <div class="stats-row">
+                    <div class="stat-card">
+                        <div class="stat-icon blue">📋</div>
+                        <div class="stat-label">Total de Servicios</div>
+                        <div class="stat-value" id="rTotal">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon green">✅</div>
+                        <div class="stat-label">Completados</div>
+                        <div class="stat-value" id="rCompleted">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon gold">⏳</div>
+                        <div class="stat-label">Pendientes</div>
+                        <div class="stat-value" id="rPending">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon navy">🚨</div>
+                        <div class="stat-label">Atrasados</div>
+                        <div class="stat-value" id="rOverdue">—</div>
+                    </div>
+                </div>
+
+                <!-- Services per worker table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Servicios por Responsable</h2>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Responsable</th>
+                                    <th>Total</th>
+                                    <th>Completados</th>
+                                    <th>Pendientes</th>
+                                    <th>Atrasados</th>
+                                </tr>
+                            </thead>
+                            <tbody id="workerStatsBody">
+                                <tr>
+                                    <td colspan="5" class="text-center" style="padding:40px;color:var(--text-muted)">
+                                        Cargando...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import { initSidebar, applyTranslations, getInitials, getTodayStr } from '../js/app.js';
+        import { collection, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        let currentUser;
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadResumen();
+        }
+
+        function loadResumen() {
+            onSnapshot(collection(db, 'servicios'), (snap) => {
+                const today = getTodayStr();
+                const services = snap.docs.map(d => d.data());
+
+                let total = services.length, completed = 0, pending = 0, overdue = 0;
+                const workerMap = {};
+
+                services.forEach(s => {
+                    let status = s.status || 'pending';
+                    if (status !== 'completed' && s.date < today) status = 'overdue';
+
+                    if (status === 'completed') completed++;
+                    else if (status === 'overdue') overdue++;
+                    else pending++;
+
+                    const wName = s.employeeName || 'Sin asignar';
+                    if (!workerMap[wName]) workerMap[wName] = { total: 0, completed: 0, pending: 0, overdue: 0 };
+                    workerMap[wName].total++;
+                    if (status === 'completed') workerMap[wName].completed++;
+                    else if (status === 'overdue') workerMap[wName].overdue++;
+                    else workerMap[wName].pending++;
+                });
+
+                document.getElementById('rTotal').textContent = total;
+                document.getElementById('rCompleted').textContent = completed;
+                document.getElementById('rPending').textContent = pending;
+                document.getElementById('rOverdue').textContent = overdue;
+
+                // Worker table
+                const tbody = document.getElementById('workerStatsBody');
+                const entries = Object.entries(workerMap);
+                if (!entries.length) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding:40px;color:var(--text-muted)">No hay servicios registrados</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = entries.map(([name, s]) => `<tr>
+                    <td><strong>${name}</strong></td>
+                    <td>${s.total}</td>
+                    <td><span class="badge badge-success">${s.completed}</span></td>
+                    <td><span class="badge badge-warning">${s.pending}</span></td>
+                    <td><span class="badge badge-danger">${s.overdue}</span></td>
+                </tr>`).join('');
+            });
+        }
+
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

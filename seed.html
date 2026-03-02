@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seed Data — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="css/app.css">
+</head>
+
+<body>
+    <div class="auth-page" style="flex-direction:column;gap:24px">
+        <div class="auth-card" style="max-width:600px">
+            <h1 style="text-align:center;color:var(--color-primary);margin-bottom:8px">🌱 Seed Data</h1>
+            <p class="subtitle">Create sample data for testing. This will create demo users, clients, properties, tasks,
+                and assignments.</p>
+
+            <div
+                style="background:var(--warning-bg);border-radius:var(--radius);padding:14px;margin-bottom:20px;font-size:13px;color:var(--accent-dark)">
+                ⚠️ <strong>Warning:</strong> This will create demo data. Run this only once on a fresh database. Make
+                sure your Firebase config is set in <code>js/firebase-config.js</code> first.
+            </div>
+
+            <div id="log"
+                style="background:var(--color-bg);border-radius:var(--radius);padding:16px;max-height:300px;overflow-y:auto;font-family:monospace;font-size:12px;line-height:1.8;margin-bottom:20px">
+                Ready to seed...<br>
+            </div>
+
+            <button class="btn btn-primary btn-block btn-lg" id="seedBtn">🚀 Create Sample Data</button>
+
+            <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border-color)">
+                <h3 style="font-size:14px;color:var(--color-primary);margin-bottom:8px">Test Credentials:</h3>
+                <p style="font-size:13px;color:var(--text-muted)">
+                    <strong>Admin:</strong> admin@magicmaid.com / Admin123!<br>
+                    <strong>Employee:</strong> carmen@magicmaid.com / Employee123!
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db, auth } from './js/firebase-config.js';
+        import { createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+        import { collection, addDoc, setDoc, doc, Timestamp, getDocs }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        const log = document.getElementById('log');
+        function addLog(msg, type = '') {
+            const color = type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--danger)' : 'var(--text-dark)';
+            log.innerHTML += `<span style="color:${color}">${msg}</span><br>`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        document.getElementById('seedBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('seedBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Seeding...';
+
+            try {
+                // 1. Create Admin User
+                addLog('Creating admin user...');
+                let adminUid;
+                try {
+                    const adminCred = await createUserWithEmailAndPassword(auth, 'admin@magicmaid.com', 'Admin123!');
+                    adminUid = adminCred.user.uid;
+                    await setDoc(doc(db, 'users', adminUid), {
+                        name: 'Admin User', email: 'admin@magicmaid.com', role: 'admin',
+                        active: true, language: 'en', createdAt: Timestamp.now()
+                    });
+                    addLog('✓ Admin created: admin@magicmaid.com', 'success');
+                } catch (e) {
+                    if (e.code === 'auth/email-already-in-use') addLog('⚠ Admin already exists, skipping', 'error');
+                    else throw e;
+                }
+
+                // 2. Create Employee User
+                addLog('Creating employee user...');
+                let empUid;
+                try {
+                    const empCred = await createUserWithEmailAndPassword(auth, 'carmen@magicmaid.com', 'Employee123!');
+                    empUid = empCred.user.uid;
+                    await setDoc(doc(db, 'users', empUid), {
+                        name: 'Carmen Rodriguez', email: 'carmen@magicmaid.com', role: 'employee',
+                        active: true, language: 'es', createdAt: Timestamp.now()
+                    });
+                    addLog('✓ Employee created: carmen@magicmaid.com', 'success');
+                } catch (e) {
+                    if (e.code === 'auth/email-already-in-use') addLog('⚠ Employee already exists, skipping', 'error');
+                    else throw e;
+                }
+
+                // 3. Create second employee
+                addLog('Creating second employee...');
+                let emp2Uid;
+                try {
+                    const emp2Cred = await createUserWithEmailAndPassword(auth, 'maria@magicmaid.com', 'Employee123!');
+                    emp2Uid = emp2Cred.user.uid;
+                    await setDoc(doc(db, 'users', emp2Uid), {
+                        name: 'Maria Santos', email: 'maria@magicmaid.com', role: 'employee',
+                        active: true, language: 'en', createdAt: Timestamp.now()
+                    });
+                    addLog('✓ Employee 2 created: maria@magicmaid.com', 'success');
+                } catch (e) {
+                    if (e.code === 'auth/email-already-in-use') addLog('⚠ Employee 2 already exists, skipping', 'error');
+                    else throw e;
+                }
+
+                // 4. Create Clients
+                addLog('Creating sample clients...');
+                const clients = [
+                    { code: 'MM-0001', name: 'Johnson Family', email: 'johnson@email.com', phone: '(305) 555-0101', propertyType: 'residential', accessNotes: 'Gate code: 1234', active: true, createdAt: Timestamp.now() },
+                    { code: 'MM-0002', name: 'Sunset Airbnb', email: 'sunset@host.com', phone: '(305) 555-0202', propertyType: 'airbnb', accessNotes: 'Lockbox under mat', active: true, createdAt: Timestamp.now() },
+                    { code: 'MM-0003', name: 'Downtown Office Co', email: 'info@downtownco.com', phone: '(305) 555-0303', propertyType: 'office', accessNotes: 'Check in at front desk', active: true, createdAt: Timestamp.now() },
+                    { code: 'MM-0004', name: 'Martinez Residence', email: 'martinez@email.com', phone: '(305) 555-0404', propertyType: 'residential', accessNotes: 'Dog is friendly', active: true, createdAt: Timestamp.now() },
+                    { code: 'MM-0005', name: 'Beach Villa Rental', email: 'beach@rentals.com', phone: '(305) 555-0505', propertyType: 'airbnb', accessNotes: '', active: true, createdAt: Timestamp.now() }
+                ];
+                const clientIds = [];
+                for (const c of clients) {
+                    const ref = await addDoc(collection(db, 'clients'), c);
+                    clientIds.push(ref.id);
+                    addLog(`✓ Client: ${c.name}`, 'success');
+                }
+
+                // 5. Create Properties
+                addLog('Creating properties...');
+                const properties = [
+                    { clientId: clientIds[0], address: '123 Palm Ave', city: 'Miami', state: 'FL', zip: '33101', serviceType: 'standard', expectedHours: 3, price: 150, notes: 'Please use eco-friendly products', customTasks: ['Organize pantry', 'Water plants'], active: true },
+                    { clientId: clientIds[1], address: '456 Ocean Dr #12', city: 'Miami Beach', state: 'FL', zip: '33139', serviceType: 'airbnb', expectedHours: 2, price: 120, notes: 'Check-out cleaning, restock supplies', customTasks: ['Restock soaps', 'Place welcome card'], active: true },
+                    { clientId: clientIds[2], address: '789 Brickell Blvd, Suite 400', city: 'Miami', state: 'FL', zip: '33131', serviceType: 'standard', expectedHours: 4, price: 250, notes: 'After hours only (6pm+)', customTasks: ['Empty recycling', 'Wipe whiteboards'], active: true },
+                    { clientId: clientIds[3], address: '321 Coral Way', city: 'Coral Gables', state: 'FL', zip: '33134', serviceType: 'deep', expectedHours: 5, price: 300, notes: 'Deep clean scheduled quarterly', customTasks: [], active: true },
+                    { clientId: clientIds[4], address: '555 Collins Ave #8', city: 'Miami Beach', state: 'FL', zip: '33140', serviceType: 'airbnb', expectedHours: 2.5, price: 130, notes: '', customTasks: ['Check linens', 'Restock coffee'], active: true }
+                ];
+                const propertyIds = [];
+                for (const p of properties) {
+                    const ref = await addDoc(collection(db, 'properties'), p);
+                    propertyIds.push(ref.id);
+                    addLog(`✓ Property: ${p.address}`, 'success');
+                }
+
+                // 6. Create Task Templates
+                addLog('Creating task templates...');
+                const tasks = [
+                    { name: 'Wipe countertops', category: 'kitchen', order: 1, active: true },
+                    { name: 'Clean stovetop', category: 'kitchen', order: 2, active: true },
+                    { name: 'Clean inside microwave', category: 'kitchen', order: 3, active: true },
+                    { name: 'Wash dishes / load dishwasher', category: 'kitchen', order: 4, active: true },
+                    { name: 'Mop kitchen floor', category: 'kitchen', order: 5, active: true },
+                    { name: 'Scrub toilet', category: 'bathroom', order: 6, active: true },
+                    { name: 'Clean shower/tub', category: 'bathroom', order: 7, active: true },
+                    { name: 'Wipe mirrors and sink', category: 'bathroom', order: 8, active: true },
+                    { name: 'Mop bathroom floor', category: 'bathroom', order: 9, active: true },
+                    { name: 'Make beds', category: 'bedroom', order: 10, active: true },
+                    { name: 'Dust furniture', category: 'bedroom', order: 11, active: true },
+                    { name: 'Vacuum bedroom floor', category: 'bedroom', order: 12, active: true },
+                    { name: 'Vacuum living areas', category: 'living', order: 13, active: true },
+                    { name: 'Dust shelves and TV', category: 'living', order: 14, active: true },
+                    { name: 'Empty all trash cans', category: 'other', order: 15, active: true },
+                    { name: 'Wipe light switches & door handles', category: 'other', order: 16, active: true }
+                ];
+                for (const t of tasks) {
+                    await addDoc(collection(db, 'taskTemplates'), t);
+                }
+                addLog(`✓ ${tasks.length} task templates created`, 'success');
+
+                // 7. Create Assignments
+                addLog('Creating sample assignments...');
+                const today = new Date().toISOString().slice(0, 10);
+                const empId = empUid || 'emp1';
+                const emp2Id = emp2Uid || 'emp2';
+                const assignments = [
+                    { clientId: clientIds[0], propertyId: propertyIds[0], employeeId: empId, date: today, time: '09:00', serviceType: 'standard', status: 'pending', completedTasks: {}, createdAt: Timestamp.now() },
+                    { clientId: clientIds[1], propertyId: propertyIds[1], employeeId: empId, date: today, time: '13:00', serviceType: 'airbnb', status: 'pending', completedTasks: {}, createdAt: Timestamp.now() },
+                    { clientId: clientIds[2], propertyId: propertyIds[2], employeeId: emp2Id, date: today, time: '18:00', serviceType: 'standard', status: 'pending', completedTasks: {}, createdAt: Timestamp.now() },
+                    { clientId: clientIds[3], propertyId: propertyIds[3], employeeId: emp2Id, date: today, time: '10:00', serviceType: 'deep', status: 'in-progress', completedTasks: {}, startedAt: Timestamp.now(), createdAt: Timestamp.now() },
+                ];
+                for (const a of assignments) {
+                    await addDoc(collection(db, 'assignments'), a);
+                }
+                addLog(`✓ ${assignments.length} assignments created for today`, 'success');
+
+                addLog('');
+                addLog('🎉 Seed complete! You can now log in.', 'success');
+                addLog('Admin: admin@magicmaid.com / Admin123!', 'success');
+                addLog('Employee: carmen@magicmaid.com / Employee123!', 'success');
+
+                btn.innerHTML = '✓ Done!';
+                btn.style.background = 'var(--success)';
+                btn.style.color = '#fff';
+
+            } catch (err) {
+                addLog(`✕ Error: ${err.message}`, 'error');
+                console.error(err);
+                btn.disabled = false;
+                btn.innerHTML = '🚀 Retry';
+            }
+        });
+    </script>
+</body>
+
+</html>

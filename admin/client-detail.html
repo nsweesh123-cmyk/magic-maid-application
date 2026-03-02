@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Client Detail — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="icon" href="../assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><img src="../assets/logo.png" alt="Logo"><span>Magic Maid</span></div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html"><i>📊</i><span>Dashboard</span></a>
+                <a href="clients.html" class="active"><i>👥</i><span>Clients</span></a>
+                <a href="employees.html"><i>🧑‍💼</i><span>Employees</span></a>
+                <a href="tasks.html"><i>✅</i><span>Tasks</span></a>
+                <a href="assignments.html"><i>📅</i><span>Assignments</span></a>
+                <a href="reports.html"><i>📈</i><span>Reports</span></a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-info">
+                    <div class="name" id="userName">Admin</div>
+                    <div class="role">Administrator</div>
+                </div>
+                <button class="logout-btn" id="logoutBtn">⏻</button>
+            </div>
+        </aside>
+
+        <div class="main-content">
+            <header class="topbar">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+                    <div class="breadcrumb">
+                        <span><a href="clients.html" style="color:var(--text-muted)">Clients</a></span>
+                        <i>›</i>
+                        <span class="current" id="breadcrumbName">Client Detail</span>
+                    </div>
+                </div>
+                <div class="topbar-right">
+                    <div class="avatar-sm" id="topAvatar">A</div>
+                </div>
+            </header>
+
+            <div class="page-content">
+                <!-- Client Info Card -->
+                <div class="card mb-3" id="clientInfoCard">
+                    <div class="card-header">
+                        <h2 id="clientTitle">Client Details</h2>
+                        <button class="btn btn-secondary btn-sm" id="editClientBtn">✏️ Edit</button>
+                    </div>
+                    <div class="detail-grid" id="clientDetails">
+                        <div class="detail-item"><label>Code</label>
+                            <p id="detailCode">—</p>
+                        </div>
+                        <div class="detail-item"><label>Name</label>
+                            <p id="detailName">—</p>
+                        </div>
+                        <div class="detail-item"><label>Email</label>
+                            <p id="detailEmail">—</p>
+                        </div>
+                        <div class="detail-item"><label>Phone</label>
+                            <p id="detailPhone">—</p>
+                        </div>
+                        <div class="detail-item"><label>Property Type</label>
+                            <p id="detailType">—</p>
+                        </div>
+                        <div class="detail-item"><label>Status</label>
+                            <p id="detailStatus">—</p>
+                        </div>
+                        <div class="detail-item" style="grid-column:1/-1"><label>Access Notes</label>
+                            <p id="detailNotes">—</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Properties Section -->
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h2 data-i18n="properties">Properties</h2>
+                        <button class="btn btn-primary btn-sm" id="addPropertyBtn" data-i18n="addProperty">+ Add
+                            Property</button>
+                    </div>
+                    <div id="propertiesList">
+                        <div style="padding:40px;text-align:center;color:var(--text-muted)">Loading...</div>
+                    </div>
+                </div>
+
+                <!-- Assignment History -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 data-i18n="assignmentHistory">Assignment History</h2>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Address</th>
+                                    <th>Employee</th>
+                                    <th>Service</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historyBody">
+                                <tr>
+                                    <td colspan="5" class="text-center" style="padding:30px;color:var(--text-muted)">
+                                        Loading...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Property Modal -->
+    <div class="modal-overlay hidden" id="propertyModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="propModalTitle">Add Property</h2>
+                <button class="close-btn" id="closePropModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <form id="propertyForm">
+                    <input type="hidden" id="propertyId">
+                    <div class="form-group"><label>Address *</label><input type="text" id="propAddress" required
+                            placeholder="123 Main St">
+                        <div class="error-msg"></div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+                        <div class="form-group"><label>City</label><input type="text" id="propCity" placeholder="City">
+                        </div>
+                        <div class="form-group"><label>State</label><input type="text" id="propState" placeholder="FL">
+                        </div>
+                        <div class="form-group"><label>ZIP</label><input type="text" id="propZip" placeholder="33101">
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+                        <div class="form-group"><label>Service Type</label>
+                            <select id="propService">
+                                <option value="standard">Standard</option>
+                                <option value="deep">Deep Clean</option>
+                                <option value="move-in-out">Move In/Out</option>
+                                <option value="airbnb">Airbnb</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label>Expected Hours</label><input type="number" id="propHours" min="1"
+                                step="0.5" placeholder="3"></div>
+                        <div class="form-group"><label>Price ($)</label><input type="number" id="propPrice" min="0"
+                                step="1" placeholder="150"></div>
+                    </div>
+                    <div class="form-group"><label>Notes</label><textarea id="propNotes" rows="2"
+                            placeholder="Notes for employees..."></textarea></div>
+                    <div class="form-group">
+                        <label>Custom Tasks</label>
+                        <div id="customTasksList" style="margin-bottom:8px"></div>
+                        <div style="display:flex;gap:8px">
+                            <input type="text" id="newCustomTask" placeholder="Add custom task...">
+                            <button type="button" class="btn btn-secondary btn-sm" id="addCustomTaskBtn">+</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancelPropModal">Cancel</button>
+                <button class="btn btn-primary" id="savePropBtn">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db } from '../js/firebase-config.js';
+        import { requireAuth, logoutUser } from '../js/auth.js';
+        import {
+            initSidebar, applyTranslations, showToast, openModal, closeModal,
+            getInitials, validateForm, clearForm, formatCurrency, formatDate, confirmAction
+        } from '../js/app.js';
+        import { collection, query, where, onSnapshot, getDocs, addDoc, updateDoc, deleteDoc, doc, getDoc, orderBy, limit, Timestamp }
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        const clientId = new URLSearchParams(window.location.search).get('id');
+        let currentUser, clientData = null, customTasks = [];
+
+        if (!clientId) { window.location.href = 'clients.html'; }
+
+        async function init() {
+            currentUser = await requireAuth('admin');
+            document.getElementById('userName').textContent = currentUser.name || 'Admin';
+            const ini = getInitials(currentUser.name);
+            document.getElementById('userAvatar').textContent = ini;
+            document.getElementById('topAvatar').textContent = ini;
+            initSidebar(); applyTranslations();
+            loadClient();
+            loadProperties();
+            loadHistory();
+        }
+
+        function loadClient() {
+            onSnapshot(doc(db, 'clients', clientId), (snap) => {
+                if (!snap.exists()) { showToast('Client not found', 'error'); return; }
+                clientData = { id: snap.id, ...snap.data() };
+                document.getElementById('breadcrumbName').textContent = clientData.name;
+                document.getElementById('clientTitle').textContent = clientData.name;
+                document.getElementById('detailCode').textContent = clientData.code || '—';
+                document.getElementById('detailName').textContent = clientData.name;
+                document.getElementById('detailEmail').textContent = clientData.email || '—';
+                document.getElementById('detailPhone').textContent = clientData.phone || '—';
+                document.getElementById('detailType').textContent = clientData.propertyType || '—';
+                document.getElementById('detailStatus').innerHTML = clientData.active !== false
+                    ? '<span class="badge badge-success">Active</span>'
+                    : '<span class="badge badge-muted">Inactive</span>';
+                document.getElementById('detailNotes').textContent = clientData.accessNotes || 'None';
+            });
+        }
+
+        function loadProperties() {
+            const q = query(collection(db, 'properties'), where('clientId', '==', clientId));
+            onSnapshot(q, (snap) => {
+                const list = document.getElementById('propertiesList');
+                if (snap.empty) {
+                    list.innerHTML = `<div class="empty-state"><i>🏠</i><h3>No properties</h3><p>Add a property for this client</p></div>`;
+                    return;
+                }
+                list.innerHTML = snap.docs.map(d => {
+                    const p = d.data();
+                    const tasks = (p.customTasks || []).map(t => `<span class="badge badge-accent">${t}</span>`).join(' ');
+                    return `<div class="property-card">
+                    <div class="prop-header">
+                        <div class="prop-address">${p.address}${p.city ? ', ' + p.city : ''}${p.state ? ', ' + p.state : ''} ${p.zip || ''}</div>
+                        <div style="display:flex;gap:6px">
+                            <button class="btn btn-ghost btn-sm edit-prop" data-id="${d.id}">✏️</button>
+                            <button class="btn btn-ghost btn-sm del-prop" data-id="${d.id}">🗑️</button>
+                        </div>
+                    </div>
+                    <div class="prop-meta">
+                        <span class="badge badge-info">${p.serviceType || 'standard'}</span>
+                        <span class="badge badge-muted">${p.expectedHours || 0}h</span>
+                        <span class="badge badge-accent">${formatCurrency(p.price)}</span>
+                    </div>
+                    ${p.notes ? `<p style="font-size:13px;color:var(--text-muted);margin-bottom:8px">📝 ${p.notes}</p>` : ''}
+                    ${tasks ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${tasks}</div>` : ''}
+                </div>`;
+                }).join('');
+                list.querySelectorAll('.edit-prop').forEach(b => b.onclick = () => editProperty(b.dataset.id));
+                list.querySelectorAll('.del-prop').forEach(b => b.onclick = () => {
+                    confirmAction('Delete this property?', async () => {
+                        await deleteDoc(doc(db, 'properties', b.dataset.id));
+                        showToast('Property deleted', 'success');
+                    });
+                });
+            });
+        }
+
+        async function loadHistory() {
+            const q = query(collection(db, 'assignments'), where('clientId', '==', clientId), orderBy('date', 'desc'), limit(10));
+            onSnapshot(q, async (snap) => {
+                const tbody = document.getElementById('historyBody');
+                if (snap.empty) { tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding:30px;color:var(--text-muted)">No history</td></tr>`; return; }
+                let html = '';
+                for (const d of snap.docs) {
+                    const a = d.data();
+                    let addr = '—', emp = '—';
+                    try {
+                        if (a.propertyId) { const p = await getDoc(doc(db, 'properties', a.propertyId)); if (p.exists()) addr = p.data().address; }
+                        if (a.employeeId) { const e = await getDoc(doc(db, 'users', a.employeeId)); if (e.exists()) emp = e.data().name; }
+                    } catch (e) { }
+                    const sc = a.status === 'completed' ? 'badge-success' : a.status === 'in-progress' ? 'badge-info' : 'badge-muted';
+                    html += `<tr><td>${formatDate(a.date)}</td><td>${addr}</td><td>${emp}</td><td>${a.serviceType || '—'}</td><td><span class="badge ${sc}">${a.status}</span></td></tr>`;
+                }
+                tbody.innerHTML = html;
+            });
+        }
+
+        // Property Modal
+        const modal = document.getElementById('propertyModal');
+        document.getElementById('addPropertyBtn').onclick = () => { clearForm(document.getElementById('propertyForm')); document.getElementById('propertyId').value = ''; customTasks = []; renderCustomTasks(); document.getElementById('propModalTitle').textContent = 'Add Property'; openModal(modal); };
+        document.getElementById('closePropModal').onclick = () => closeModal(modal);
+        document.getElementById('cancelPropModal').onclick = () => closeModal(modal);
+
+        async function editProperty(pid) {
+            const snap = await getDoc(doc(db, 'properties', pid));
+            if (!snap.exists()) return;
+            const p = snap.data();
+            document.getElementById('propertyId').value = pid;
+            document.getElementById('propAddress').value = p.address || '';
+            document.getElementById('propCity').value = p.city || '';
+            document.getElementById('propState').value = p.state || '';
+            document.getElementById('propZip').value = p.zip || '';
+            document.getElementById('propService').value = p.serviceType || 'standard';
+            document.getElementById('propHours').value = p.expectedHours || '';
+            document.getElementById('propPrice').value = p.price || '';
+            document.getElementById('propNotes').value = p.notes || '';
+            customTasks = [...(p.customTasks || [])];
+            renderCustomTasks();
+            document.getElementById('propModalTitle').textContent = 'Edit Property';
+            openModal(modal);
+        }
+
+        function renderCustomTasks() {
+            const el = document.getElementById('customTasksList');
+            el.innerHTML = customTasks.map((t, i) => `<span class="badge badge-accent" style="margin:2px;cursor:pointer" title="Click to remove" onclick="window._removeTask(${i})">${t} ✕</span>`).join('');
+        }
+        window._removeTask = (i) => { customTasks.splice(i, 1); renderCustomTasks(); };
+        document.getElementById('addCustomTaskBtn').onclick = () => {
+            const inp = document.getElementById('newCustomTask');
+            if (inp.value.trim()) { customTasks.push(inp.value.trim()); inp.value = ''; renderCustomTasks(); }
+        };
+
+        document.getElementById('savePropBtn').addEventListener('click', async () => {
+            const form = document.getElementById('propertyForm');
+            if (!validateForm(form)) return;
+            const pid = document.getElementById('propertyId').value;
+            const data = {
+                clientId,
+                address: document.getElementById('propAddress').value.trim(),
+                city: document.getElementById('propCity').value.trim(),
+                state: document.getElementById('propState').value.trim(),
+                zip: document.getElementById('propZip').value.trim(),
+                serviceType: document.getElementById('propService').value,
+                expectedHours: parseFloat(document.getElementById('propHours').value) || 0,
+                price: parseFloat(document.getElementById('propPrice').value) || 0,
+                notes: document.getElementById('propNotes').value.trim(),
+                customTasks, active: true
+            };
+            try {
+                if (pid) { await updateDoc(doc(db, 'properties', pid), data); showToast('Property updated!', 'success'); }
+                else { await addDoc(collection(db, 'properties'), data); showToast('Property added!', 'success'); }
+                closeModal(modal);
+            } catch (err) { showToast('Error saving property', 'error'); console.error(err); }
+        });
+
+        document.getElementById('editClientBtn').onclick = () => window.location.href = `clients.html?edit=${clientId}`;
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        init();
+    </script>
+</body>
+
+</html>

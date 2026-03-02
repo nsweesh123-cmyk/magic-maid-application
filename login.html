@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Magic Maid Cleaning — Professional cleaning service management portal">
+    <title>Login — Magic Maid Cleaning</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="icon" href="assets/logo.png" type="image/png">
+</head>
+
+<body>
+    <div class="auth-page">
+        <div class="auth-card">
+            <img src="assets/logo.png" alt="Magic Maid Cleaning" class="logo">
+            <h1 data-i18n="loginTitle">Welcome Back</h1>
+            <p class="subtitle" data-i18n="loginSubtitle">MAGIC MAID CLEANING PORTAL</p>
+            <div class="separator"></div>
+
+            <form id="loginForm" novalidate>
+                <div class="form-group">
+                    <label for="email" data-i18n="email">EMAIL ADDRESS</label>
+                    <div class="input-icon">
+                        <i>✉</i>
+                        <input type="email" id="email" required placeholder="you@company.com" autocomplete="email">
+                    </div>
+                    <div class="error-msg"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="password" data-i18n="password">PASSWORD</label>
+                    <div class="input-icon">
+                        <i>🔒</i>
+                        <input type="password" id="password" required placeholder="••••••••"
+                            autocomplete="current-password">
+                        <button type="button" class="password-toggle" id="togglePassword"
+                            aria-label="Toggle password">👁</button>
+                    </div>
+                    <div class="error-msg"></div>
+                </div>
+
+                <div id="loginError" class="error-msg" style="text-align:center;margin-bottom:12px;"></div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">
+                    <span data-i18n="login">Sign In</span>
+                </button>
+
+                <a href="forgot-password.html" class="forgot-link" data-i18n="forgotPassword">Forgot your password?</a>
+            </form>
+
+            <div class="auth-footer">Secure access · Magic Maid Cleaning © 2026</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { loginUser, redirectIfLoggedIn } from './js/auth.js';
+        import { applyTranslations } from './js/app.js';
+
+        // If already logged in, redirect
+        redirectIfLoggedIn();
+        applyTranslations();
+
+        // Toggle password visibility
+        const toggleBtn = document.getElementById('togglePassword');
+        const passField = document.getElementById('password');
+        toggleBtn.addEventListener('click', () => {
+            const isPass = passField.type === 'password';
+            passField.type = isPass ? 'text' : 'password';
+            toggleBtn.textContent = isPass ? '🔒' : '👁';
+        });
+
+        // Login form
+        const form = document.getElementById('loginForm');
+        const loginBtn = document.getElementById('loginBtn');
+        const errorEl = document.getElementById('loginError');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorEl.textContent = '';
+
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                errorEl.textContent = 'Please enter email and password.';
+                return;
+            }
+
+            loginBtn.disabled = true;
+            loginBtn.innerHTML = '<span class="spinner"></span> Signing in...';
+
+            try {
+                const user = await loginUser(email, password);
+                // Redirect handled by loginUser / auth state
+                if (user.role === 'admin') {
+                    window.location.href = 'admin/resumen.html';
+                } else {
+                    window.location.href = 'employee/today.html';
+                }
+            } catch (err) {
+                console.error('Login error:', err);
+                let msg = 'Login failed. Please try again.';
+                if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+                    msg = 'Invalid email or password.';
+                } else if (err.code === 'auth/too-many-requests') {
+                    msg = 'Too many attempts. Please wait and try again.';
+                } else if (err.message) {
+                    msg = err.message;
+                }
+                errorEl.textContent = msg;
+                loginBtn.disabled = false;
+                loginBtn.innerHTML = '<span data-i18n="login">Sign In</span>';
+            }
+        });
+    </script>
+</body>
+
+</html>
